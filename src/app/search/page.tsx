@@ -144,6 +144,7 @@ function SearchContent() {
           onChange={(e) => setSourceFilter(e.target.value)}
         >
           <option value="all">Semua Sumber</option>
+          <option value="sankanime">Sankanime</option>
           <option value="komikindo">KomikIndo</option>
           <option value="komiku">Komiku</option>
           <option value="marvel-comics">Komik Marvel</option>

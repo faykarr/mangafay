@@ -247,6 +247,7 @@ export default function HomePage() {
             aria-label="Filter Sumber"
           >
             <option value="all">Semua Sumber Aktif</option>
+            <option value="sankanime">Sankanime (Sub Indo)</option>
             <option value="komikindo">KomikIndo (Sub Indo)</option>
             <option value="komiku">Komiku (Sub Indo)</option>
             <option value="marvel-comics">Komik Marvel & Barat</option>

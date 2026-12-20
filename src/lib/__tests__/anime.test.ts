@@ -69,7 +69,12 @@ describe("SQLite Anime Repositories", () => {
 
   it("seeds anime sources and manages watchlist + watch history", async () => {
     const sources = await listAnimeSourceConfigs();
-    expect(sources.map((s) => s.id)).toEqual(["otakudesu", "anoboy", "samehadaku"]);
+    expect(sources.map((s) => s.id)).toEqual([
+      "sankanime-anime",
+      "otakudesu",
+      "anoboy",
+      "samehadaku",
+    ]);
 
     const updated = await updateAnimeSourceConfig("anoboy", {
       baseUrl: "https://anoboy.newdomain/",

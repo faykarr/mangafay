@@ -83,8 +83,9 @@ describe("SQLite Repositories (In-Memory)", () => {
 
   it("seeds default sources and allows updating baseUrl and enabled state", async () => {
     const sources = await listSourceConfigs();
-    expect(sources.length).toBe(4);
+    expect(sources.length).toBe(5);
     expect(sources.map((s) => s.id)).toEqual([
+      "sankanime",
       "komikindo",
       "komiku",
       "marvel-comics",

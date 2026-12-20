@@ -27,6 +27,17 @@ export interface AnimeSourceConfigRow {
 
 const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
   {
+    id: "sankanime",
+    name: "Sankanime (Komik Sub Indo)",
+    description:
+      "REST API super cepat & lengkap (30–40 komik per halaman, Manga/Manhwa/Manhua Sub Indo tanpa iklan).",
+    base_url: "https://www.sankavollerei.web.id",
+    enabled: 1,
+    categories_json: JSON.stringify(["manga", "manhwa", "manhua"]),
+    language: "id",
+    priority: 1,
+  },
+  {
     id: "komikindo",
     name: "KomikIndo (Sub Indo)",
     description:
@@ -35,7 +46,7 @@ const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
     enabled: 1,
     categories_json: JSON.stringify(["manga", "manhwa", "manhua"]),
     language: "id",
-    priority: 1,
+    priority: 2,
   },
   {
     id: "komiku",
@@ -46,7 +57,7 @@ const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
     enabled: 1,
     categories_json: JSON.stringify(["manga", "manhwa", "manhua"]),
     language: "id",
-    priority: 2,
+    priority: 3,
   },
   {
     id: "marvel-comics",
@@ -57,7 +68,7 @@ const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
     enabled: 1,
     categories_json: JSON.stringify(["marvel", "western"]),
     language: "en",
-    priority: 3,
+    priority: 4,
   },
   {
     id: "mangadex",
@@ -68,11 +79,21 @@ const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
     enabled: 0,
     categories_json: JSON.stringify(["manga", "manhwa", "manhua", "marvel"]),
     language: "id",
-    priority: 4,
+    priority: 5,
   },
 ];
 
 const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
+  {
+    id: "sankanime-anime",
+    name: "Sankanime (Anime Sub Indo)",
+    description:
+      "REST API super cepat & lengkap untuk Anime Sub Indo (Ongoing, Tamat, Jadwal Rilis + Poster, Multi-Server 360p–1080p).",
+    base_url: "https://www.sankavollerei.web.id",
+    enabled: 1,
+    language: "id",
+    priority: 1,
+  },
   {
     id: "otakudesu",
     name: "Otakudesu (Sub Indo)",
@@ -81,7 +102,7 @@ const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
     base_url: "https://otakudesu.show",
     enabled: 1,
     language: "id",
-    priority: 1,
+    priority: 2,
   },
   {
     id: "anoboy",
@@ -91,7 +112,7 @@ const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
     base_url: "https://anoboy.be",
     enabled: 1,
     language: "id",
-    priority: 2,
+    priority: 3,
   },
   {
     id: "samehadaku",
@@ -101,7 +122,7 @@ const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
     base_url: "https://samehadaku.li",
     enabled: 1,
     language: "id",
-    priority: 3,
+    priority: 4,
   },
 ];
 

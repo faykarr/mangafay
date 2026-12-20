@@ -1,4 +1,5 @@
 import { getSourceConfig, listSourceConfigs, type SourceConfig } from "@/lib/db/repositories";
+import { sankanimeComicProvider } from "./providers/sankanime-comic";
 import { mangaDexProvider } from "./providers/mangadex";
 import { komikuProvider } from "./providers/komiku";
 import { komikIndoProvider } from "./providers/komikindo";
@@ -13,6 +14,7 @@ import type {
 } from "./types";
 
 const PROVIDER_MAP: Record<string, SourceProvider> = {
+  sankanime: sankanimeComicProvider,
   komikindo: komikIndoProvider,
   komiku: komikuProvider,
   "marvel-comics": marvelComicsProvider,

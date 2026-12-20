@@ -352,6 +352,7 @@ export default function AnimeExplorePage() {
               aria-label="Filter Sumber Anime"
             >
               <option value="all">Semua Sumber Anime</option>
+              <option value="sankanime-anime">Sankanime (Sub Indo)</option>
               <option value="otakudesu">Otakudesu (Sub Indo)</option>
               <option value="anoboy">Anoboy (Sub Indo)</option>
               <option value="samehadaku">Samehadaku (Sub Indo)</option>
