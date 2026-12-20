@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { getDb, type AnimeSourceConfigRow } from "./index";
+import { getDb } from "./index";
 
 export type WatchlistStatus = "watching" | "plan_to_watch" | "completed";
 
@@ -39,45 +39,46 @@ export interface AnimeWatchHistoryRecord {
   updatedAt: string;
 }
 
-// --- Anime Source Configs ---
-
-function mapAnimeSource(row: AnimeSourceConfigRow): AnimeSourceConfig {
+function mapAnimeSource(row: Record<string, unknown>): AnimeSourceConfig {
   return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    baseUrl: row.base_url,
-    enabled: Boolean(row.enabled),
-    language: row.language,
-    priority: row.priority,
-    updatedAt: row.updated_at,
+    id: String(row.id),
+    name: String(row.name),
+    description: String(row.description || ""),
+    baseUrl: String(row.base_url),
+    enabled: Boolean(Number(row.enabled)),
+    language: String(row.language || "id"),
+    priority: Number(row.priority || 10),
+    updatedAt: String(row.updated_at),
   };
 }
 
-export function listAnimeSourceConfigs(): AnimeSourceConfig[] {
-  const db = getDb();
-  const rows = db
-    .prepare(`SELECT * FROM anime_source_configs ORDER BY priority ASC, name ASC`)
-    .all() as unknown as AnimeSourceConfigRow[];
-  return rows.map(mapAnimeSource);
+export async function listAnimeSourceConfigs(): Promise<AnimeSourceConfig[]> {
+  const db = await getDb();
+  const res = await db.execute(
+    `SELECT * FROM anime_source_configs ORDER BY priority ASC, name ASC`
+  );
+  return res.rows.map((r) => mapAnimeSource(r as Record<string, unknown>));
 }
 
-export function getAnimeSourceConfig(id: string): AnimeSourceConfig | null {
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT * FROM anime_source_configs WHERE id = ? LIMIT 1`)
-    .get(id) as unknown as AnimeSourceConfigRow | undefined;
-  return row ? mapAnimeSource(row) : null;
+export async function getAnimeSourceConfig(
+  id: string
+): Promise<AnimeSourceConfig | null> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM anime_source_configs WHERE id = ? LIMIT 1`,
+    args: [id],
+  });
+  return res.rows[0] ? mapAnimeSource(res.rows[0] as Record<string, unknown>) : null;
 }
 
-export function updateAnimeSourceConfig(
+export async function updateAnimeSourceConfig(
   id: string,
   updates: { baseUrl?: string; enabled?: boolean }
-): AnimeSourceConfig | null {
-  const existing = getAnimeSourceConfig(id);
+): Promise<AnimeSourceConfig | null> {
+  const existing = await getAnimeSourceConfig(id);
   if (!existing) return null;
 
-  const db = getDb();
+  const db = await getDb();
   const now = new Date().toISOString();
   const nextUrl =
     updates.baseUrl !== undefined
@@ -92,174 +93,145 @@ export function updateAnimeSourceConfig(
       ? 1
       : 0;
 
-  db.prepare(
-    `UPDATE anime_source_configs SET base_url = ?, enabled = ?, updated_at = ? WHERE id = ?`
-  ).run(nextUrl, nextEnabled, now, id);
+  await db.execute({
+    sql: `UPDATE anime_source_configs SET base_url = ?, enabled = ?, updated_at = ? WHERE id = ?`,
+    args: [nextUrl, nextEnabled, now, id],
+  });
 
   return getAnimeSourceConfig(id);
 }
 
 // --- Anime Watchlist ---
 
-interface RawWatchlistRow {
-  id: string;
-  user_id: string;
-  source_id: string;
-  anime_id: string;
-  title: string;
-  cover_url: string;
-  status: WatchlistStatus;
-  created_at: string;
-  updated_at: string;
-}
-
-function mapWatchlist(row: RawWatchlistRow): AnimeWatchlistRecord {
+function mapWatchlist(row: Record<string, unknown>): AnimeWatchlistRecord {
   return {
-    id: row.id,
-    userId: row.user_id,
-    sourceId: row.source_id,
-    animeId: row.anime_id,
-    title: row.title,
-    coverUrl: row.cover_url,
-    status: row.status,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    id: String(row.id),
+    userId: String(row.user_id),
+    sourceId: String(row.source_id),
+    animeId: String(row.anime_id),
+    title: String(row.title),
+    coverUrl: String(row.cover_url || ""),
+    status: String(row.status) as WatchlistStatus,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
   };
 }
 
-export function listAnimeWatchlist(
+export async function listAnimeWatchlist(
   userId: string,
   status?: WatchlistStatus
-): AnimeWatchlistRecord[] {
-  const db = getDb();
-  const rows = (
-    status
-      ? db
-          .prepare(
-            `SELECT * FROM anime_watchlist WHERE user_id = ? AND status = ? ORDER BY updated_at DESC`
-          )
-          .all(userId, status)
-      : db
-          .prepare(
-            `SELECT * FROM anime_watchlist WHERE user_id = ? ORDER BY updated_at DESC`
-          )
-          .all(userId)
-  ) as unknown as RawWatchlistRow[];
-  return rows.map(mapWatchlist);
+): Promise<AnimeWatchlistRecord[]> {
+  const db = await getDb();
+  const res = status
+    ? await db.execute({
+        sql: `SELECT * FROM anime_watchlist WHERE user_id = ? AND status = ? ORDER BY updated_at DESC`,
+        args: [userId, status],
+      })
+    : await db.execute({
+        sql: `SELECT * FROM anime_watchlist WHERE user_id = ? ORDER BY updated_at DESC`,
+        args: [userId],
+      });
+  return res.rows.map((r) => mapWatchlist(r as Record<string, unknown>));
 }
 
-export function upsertAnimeWatchlist(input: {
+export async function upsertAnimeWatchlist(input: {
   userId: string;
   sourceId: string;
   animeId: string;
   title: string;
   coverUrl: string;
   status: WatchlistStatus;
-}): AnimeWatchlistRecord {
-  const db = getDb();
+}): Promise<AnimeWatchlistRecord> {
+  const db = await getDb();
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
 
-  db.prepare(
-    `INSERT INTO anime_watchlist (id, user_id, source_id, anime_id, title, cover_url, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, source_id, anime_id) DO UPDATE SET
-       title = excluded.title,
-       cover_url = excluded.cover_url,
-       status = excluded.status,
-       updated_at = excluded.updated_at`
-  ).run(
-    id,
-    input.userId,
-    input.sourceId,
-    input.animeId,
-    input.title,
-    input.coverUrl,
-    input.status,
-    now,
-    now
-  );
+  await db.execute({
+    sql: `INSERT INTO anime_watchlist (id, user_id, source_id, anime_id, title, cover_url, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, source_id, anime_id) DO UPDATE SET
+            title = excluded.title,
+            cover_url = excluded.cover_url,
+            status = excluded.status,
+            updated_at = excluded.updated_at`,
+    args: [
+      id,
+      input.userId,
+      input.sourceId,
+      input.animeId,
+      input.title,
+      input.coverUrl,
+      input.status,
+      now,
+      now,
+    ],
+  });
 
-  const row = db
-    .prepare(
-      `SELECT * FROM anime_watchlist WHERE user_id = ? AND source_id = ? AND anime_id = ? LIMIT 1`
-    )
-    .get(input.userId, input.sourceId, input.animeId) as unknown as RawWatchlistRow;
-  return mapWatchlist(row);
+  const res = await db.execute({
+    sql: `SELECT * FROM anime_watchlist WHERE user_id = ? AND source_id = ? AND anime_id = ? LIMIT 1`,
+    args: [input.userId, input.sourceId, input.animeId],
+  });
+  return mapWatchlist(res.rows[0] as Record<string, unknown>);
 }
 
-export function deleteAnimeWatchlist(
+export async function deleteAnimeWatchlist(
   userId: string,
   sourceId: string,
   animeId: string
-): boolean {
-  const db = getDb();
-  const result = db
-    .prepare(
-      `DELETE FROM anime_watchlist WHERE user_id = ? AND source_id = ? AND anime_id = ?`
-    )
-    .run(userId, sourceId, animeId);
-  return Number(result.changes) > 0;
+): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `DELETE FROM anime_watchlist WHERE user_id = ? AND source_id = ? AND anime_id = ?`,
+    args: [userId, sourceId, animeId],
+  });
+  return result.rowsAffected > 0;
 }
 
 // --- Anime Watch History ---
 
-interface RawAnimeHistoryRow {
-  id: string;
-  user_id: string;
-  source_id: string;
-  anime_id: string;
-  anime_title: string;
-  cover_url: string;
-  episode_id: string;
-  episode_title: string;
-  episode_number: string;
-  updated_at: string;
-}
-
-function mapAnimeHistory(row: RawAnimeHistoryRow): AnimeWatchHistoryRecord {
+function mapAnimeHistory(row: Record<string, unknown>): AnimeWatchHistoryRecord {
   return {
-    id: row.id,
-    userId: row.user_id,
-    sourceId: row.source_id,
-    animeId: row.anime_id,
-    animeTitle: row.anime_title,
-    coverUrl: row.cover_url,
-    episodeId: row.episode_id,
-    episodeTitle: row.episode_title,
-    episodeNumber: row.episode_number,
-    updatedAt: row.updated_at,
+    id: String(row.id),
+    userId: String(row.user_id),
+    sourceId: String(row.source_id),
+    animeId: String(row.anime_id),
+    animeTitle: String(row.anime_title),
+    coverUrl: String(row.cover_url || ""),
+    episodeId: String(row.episode_id),
+    episodeTitle: String(row.episode_title),
+    episodeNumber: String(row.episode_number || ""),
+    updatedAt: String(row.updated_at),
   };
 }
 
-export function listAnimeWatchHistory(
+export async function listAnimeWatchHistory(
   userId: string,
   limit = 50
-): AnimeWatchHistoryRecord[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT * FROM anime_watch_history WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?`
-    )
-    .all(userId, limit) as unknown as RawAnimeHistoryRow[];
-  return rows.map(mapAnimeHistory);
+): Promise<AnimeWatchHistoryRecord[]> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM anime_watch_history WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?`,
+    args: [userId, limit],
+  });
+  return res.rows.map((r) => mapAnimeHistory(r as Record<string, unknown>));
 }
 
-export function getAnimeHistory(
+export async function getAnimeHistory(
   userId: string,
   sourceId: string,
   animeId: string
-): AnimeWatchHistoryRecord | null {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT * FROM anime_watch_history WHERE user_id = ? AND source_id = ? AND anime_id = ? LIMIT 1`
-    )
-    .get(userId, sourceId, animeId) as unknown as RawAnimeHistoryRow | undefined;
-  return row ? mapAnimeHistory(row) : null;
+): Promise<AnimeWatchHistoryRecord | null> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM anime_watch_history WHERE user_id = ? AND source_id = ? AND anime_id = ? LIMIT 1`,
+    args: [userId, sourceId, animeId],
+  });
+  return res.rows[0]
+    ? mapAnimeHistory(res.rows[0] as Record<string, unknown>)
+    : null;
 }
 
-export function upsertAnimeWatchHistory(input: {
+export async function upsertAnimeWatchHistory(input: {
   userId: string;
   sourceId: string;
   animeId: string;
@@ -268,53 +240,52 @@ export function upsertAnimeWatchHistory(input: {
   episodeId: string;
   episodeTitle: string;
   episodeNumber: string;
-}): AnimeWatchHistoryRecord {
-  const db = getDb();
+}): Promise<AnimeWatchHistoryRecord> {
+  const db = await getDb();
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
 
-  db.prepare(
-    `INSERT INTO anime_watch_history
-      (id, user_id, source_id, anime_id, anime_title, cover_url, episode_id, episode_title, episode_number, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, source_id, anime_id) DO UPDATE SET
-       anime_title = excluded.anime_title,
-       cover_url = excluded.cover_url,
-       episode_id = excluded.episode_id,
-       episode_title = excluded.episode_title,
-       episode_number = excluded.episode_number,
-       updated_at = excluded.updated_at`
-  ).run(
-    id,
-    input.userId,
-    input.sourceId,
-    input.animeId,
-    input.animeTitle,
-    input.coverUrl,
-    input.episodeId,
-    input.episodeTitle,
-    input.episodeNumber,
-    now
-  );
+  await db.execute({
+    sql: `INSERT INTO anime_watch_history
+            (id, user_id, source_id, anime_id, anime_title, cover_url, episode_id, episode_title, episode_number, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, source_id, anime_id) DO UPDATE SET
+            anime_title = excluded.anime_title,
+            cover_url = excluded.cover_url,
+            episode_id = excluded.episode_id,
+            episode_title = excluded.episode_title,
+            episode_number = excluded.episode_number,
+            updated_at = excluded.updated_at`,
+    args: [
+      id,
+      input.userId,
+      input.sourceId,
+      input.animeId,
+      input.animeTitle,
+      input.coverUrl,
+      input.episodeId,
+      input.episodeTitle,
+      input.episodeNumber,
+      now,
+    ],
+  });
 
-  const row = db
-    .prepare(
-      `SELECT * FROM anime_watch_history WHERE user_id = ? AND source_id = ? AND anime_id = ? LIMIT 1`
-    )
-    .get(input.userId, input.sourceId, input.animeId) as unknown as RawAnimeHistoryRow;
-  return mapAnimeHistory(row);
+  const res = await db.execute({
+    sql: `SELECT * FROM anime_watch_history WHERE user_id = ? AND source_id = ? AND anime_id = ? LIMIT 1`,
+    args: [input.userId, input.sourceId, input.animeId],
+  });
+  return mapAnimeHistory(res.rows[0] as Record<string, unknown>);
 }
 
-export function deleteAnimeWatchHistory(
+export async function deleteAnimeWatchHistory(
   userId: string,
   sourceId: string,
   animeId: string
-): boolean {
-  const db = getDb();
-  const result = db
-    .prepare(
-      `DELETE FROM anime_watch_history WHERE user_id = ? AND source_id = ? AND anime_id = ?`
-    )
-    .run(userId, sourceId, animeId);
-  return Number(result.changes) > 0;
+): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `DELETE FROM anime_watch_history WHERE user_id = ? AND source_id = ? AND anime_id = ?`,
+    args: [userId, sourceId, animeId],
+  });
+  return result.rowsAffected > 0;
 }

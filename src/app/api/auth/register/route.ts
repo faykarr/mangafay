@@ -25,7 +25,10 @@ export async function POST(request: NextRequest) {
     }
 
     const { username, email, password } = parsed.data;
-    if (findUserByEmailOrUsername(email) || findUserByEmailOrUsername(username)) {
+    if (
+      (await findUserByEmailOrUsername(email)) ||
+      (await findUserByEmailOrUsername(username))
+    ) {
       return NextResponse.json(
         { error: "Username atau email sudah terdaftar." },
         { status: 409 }
@@ -33,7 +36,7 @@ export async function POST(request: NextRequest) {
     }
 
     const passwordHash = hashPassword(password);
-    const user = createUser({ username, email, passwordHash });
+    const user = await createUser({ username, email, passwordHash });
     await createUserSession(user.id);
 
     return NextResponse.json({ user }, { status: 201 });

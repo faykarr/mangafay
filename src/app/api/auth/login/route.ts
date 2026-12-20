@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { identifier, password } = parsed.data;
-    const record = findUserByEmailOrUsername(identifier);
+    const record = await findUserByEmailOrUsername(identifier);
     if (!record || !verifyPassword(password, record.password_hash)) {
       return NextResponse.json(
         { error: "Username/email atau password salah." },

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { exploreComics } from "@/lib/sources/registry";
 import type { ExploreCategoryFilter } from "@/lib/sources/types";
 
+export const maxDuration = 30;
+
 const VALID_CATEGORIES = new Set(["all", "manga", "manhwa", "marvel"]);
 
 export async function GET(request: NextRequest) {

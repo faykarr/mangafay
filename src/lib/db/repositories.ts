@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { getDb, type SourceConfigRow } from "./index";
+import { getDb } from "./index";
 
 export type BookmarkStatus = "reading" | "plan_to_read" | "completed";
 
@@ -76,6 +76,18 @@ const DEFAULT_READER_SETTINGS: ReaderSettings = {
   marvelDirection: "ltr",
 };
 
+function rowToUser(row: Record<string, unknown>): UserRecord {
+  return {
+    id: String(row.id),
+    username: String(row.username),
+    email: String(row.email),
+    password_hash: String(row.password_hash),
+    preferred_theme: String(row.preferred_theme || "dark"),
+    reader_settings_json: String(row.reader_settings_json || "{}"),
+    created_at: String(row.created_at),
+  };
+}
+
 export function toPublicUser(row: UserRecord): PublicUser {
   let readerSettings = DEFAULT_READER_SETTINGS;
   try {
@@ -97,52 +109,63 @@ export function toPublicUser(row: UserRecord): PublicUser {
   };
 }
 
-export function createUser(input: {
+export async function createUser(input: {
   username: string;
   email: string;
   passwordHash: string;
-}): PublicUser {
-  const db = getDb();
+}): Promise<PublicUser> {
+  const db = await getDb();
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO users (id, username, email, password_hash, created_at)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(id, input.username.trim(), input.email.trim().toLowerCase(), input.passwordHash, now);
 
-  const row = db
-    .prepare(`SELECT * FROM users WHERE id = ?`)
-    .get(id) as unknown as UserRecord;
-  return toPublicUser(row);
+  await db.execute({
+    sql: `INSERT INTO users (id, username, email, password_hash, created_at)
+          VALUES (?, ?, ?, ?, ?)`,
+    args: [
+      id,
+      input.username.trim(),
+      input.email.trim().toLowerCase(),
+      input.passwordHash,
+      now,
+    ],
+  });
+
+  const res = await db.execute({
+    sql: `SELECT * FROM users WHERE id = ?`,
+    args: [id],
+  });
+  return toPublicUser(rowToUser(res.rows[0] as Record<string, unknown>));
 }
 
-export function findUserByEmailOrUsername(identifier: string): UserRecord | null {
-  const db = getDb();
+export async function findUserByEmailOrUsername(
+  identifier: string
+): Promise<UserRecord | null> {
+  const db = await getDb();
   const normalized = identifier.trim().toLowerCase();
-  const row = db
-    .prepare(
-      `SELECT * FROM users WHERE lower(email) = ? OR lower(username) = ? LIMIT 1`
-    )
-    .get(normalized, normalized) as unknown as UserRecord | undefined;
-  return row ?? null;
+  const res = await db.execute({
+    sql: `SELECT * FROM users WHERE lower(email) = ? OR lower(username) = ? LIMIT 1`,
+    args: [normalized, normalized],
+  });
+  return res.rows[0] ? rowToUser(res.rows[0] as Record<string, unknown>) : null;
 }
 
-export function findUserById(id: string): UserRecord | null {
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT * FROM users WHERE id = ? LIMIT 1`)
-    .get(id) as unknown as UserRecord | undefined;
-  return row ?? null;
+export async function findUserById(id: string): Promise<UserRecord | null> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM users WHERE id = ? LIMIT 1`,
+    args: [id],
+  });
+  return res.rows[0] ? rowToUser(res.rows[0] as Record<string, unknown>) : null;
 }
 
-export function updateUserPreferences(
+export async function updateUserPreferences(
   userId: string,
   prefs: { preferredTheme?: string; readerSettings?: Partial<ReaderSettings> }
-): PublicUser | null {
-  const existing = findUserById(userId);
+): Promise<PublicUser | null> {
+  const existing = await findUserById(userId);
   if (!existing) return null;
 
-  const db = getDb();
+  const db = await getDb();
   const nextTheme = prefs.preferredTheme ?? existing.preferred_theme;
   let nextReader = DEFAULT_READER_SETTINGS;
   try {
@@ -155,150 +178,162 @@ export function updateUserPreferences(
     nextReader = { ...DEFAULT_READER_SETTINGS, ...(prefs.readerSettings ?? {}) };
   }
 
-  db.prepare(
-    `UPDATE users SET preferred_theme = ?, reader_settings_json = ? WHERE id = ?`
-  ).run(nextTheme, JSON.stringify(nextReader), userId);
+  await db.execute({
+    sql: `UPDATE users SET preferred_theme = ?, reader_settings_json = ? WHERE id = ?`,
+    args: [nextTheme, JSON.stringify(nextReader), userId],
+  });
 
-  const updated = findUserById(userId);
+  const updated = await findUserById(userId);
   return updated ? toPublicUser(updated) : null;
 }
 
-export function createSessionRecord(userId: string, tokenHash: string, ttlDays = 30) {
-  const db = getDb();
+export async function createSessionRecord(
+  userId: string,
+  tokenHash: string,
+  ttlDays = 30
+) {
+  const db = await getDb();
   const id = crypto.randomUUID();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000);
-  db.prepare(
-    `INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(id, userId, tokenHash, expiresAt.toISOString(), now.toISOString());
+  await db.execute({
+    sql: `INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at)
+          VALUES (?, ?, ?, ?, ?)`,
+    args: [id, userId, tokenHash, expiresAt.toISOString(), now.toISOString()],
+  });
   return { id, expiresAt };
 }
 
-export function findUserBySessionTokenHash(tokenHash: string): PublicUser | null {
-  const db = getDb();
+export async function findUserBySessionTokenHash(
+  tokenHash: string
+): Promise<PublicUser | null> {
+  const db = await getDb();
   const now = new Date().toISOString();
-  const row = db
-    .prepare(
-      `SELECT u.* FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > ?
-       LIMIT 1`
-    )
-    .get(tokenHash, now) as unknown as UserRecord | undefined;
-  return row ? toPublicUser(row) : null;
+  const res = await db.execute({
+    sql: `SELECT u.* FROM sessions s
+          JOIN users u ON u.id = s.user_id
+          WHERE s.token_hash = ? AND s.expires_at > ?
+          LIMIT 1`,
+    args: [tokenHash, now],
+  });
+  return res.rows[0]
+    ? toPublicUser(rowToUser(res.rows[0] as Record<string, unknown>))
+    : null;
 }
 
-export function deleteSessionByTokenHash(tokenHash: string) {
-  const db = getDb();
-  db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(tokenHash);
+export async function deleteSessionByTokenHash(tokenHash: string) {
+  const db = await getDb();
+  await db.execute({
+    sql: `DELETE FROM sessions WHERE token_hash = ?`,
+    args: [tokenHash],
+  });
 }
 
 // --- Source Configs ---
 
-function mapSourceRow(row: SourceConfigRow): SourceConfig {
+function mapSourceRow(row: Record<string, unknown>): SourceConfig {
   let categories: string[] = [];
   try {
-    categories = JSON.parse(row.categories_json);
+    categories = JSON.parse(String(row.categories_json || "[]"));
   } catch {
     categories = [];
   }
   return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    baseUrl: row.base_url,
-    enabled: Boolean(row.enabled),
+    id: String(row.id),
+    name: String(row.name),
+    description: String(row.description || ""),
+    baseUrl: String(row.base_url),
+    enabled: Boolean(Number(row.enabled)),
     categories,
-    language: row.language,
-    priority: row.priority,
-    updatedAt: row.updated_at,
+    language: String(row.language || "id"),
+    priority: Number(row.priority || 10),
+    updatedAt: String(row.updated_at),
   };
 }
 
-export function listSourceConfigs(): SourceConfig[] {
-  const db = getDb();
-  const rows = db
-    .prepare(`SELECT * FROM source_configs ORDER BY priority ASC, name ASC`)
-    .all() as unknown as SourceConfigRow[];
-  return rows.map(mapSourceRow);
+export async function listSourceConfigs(): Promise<SourceConfig[]> {
+  const db = await getDb();
+  const res = await db.execute(
+    `SELECT * FROM source_configs ORDER BY priority ASC, name ASC`
+  );
+  return res.rows.map((r) => mapSourceRow(r as Record<string, unknown>));
 }
 
-export function getSourceConfig(id: string): SourceConfig | null {
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT * FROM source_configs WHERE id = ? LIMIT 1`)
-    .get(id) as unknown as SourceConfigRow | undefined;
-  return row ? mapSourceRow(row) : null;
+export async function getSourceConfig(id: string): Promise<SourceConfig | null> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM source_configs WHERE id = ? LIMIT 1`,
+    args: [id],
+  });
+  return res.rows[0] ? mapSourceRow(res.rows[0] as Record<string, unknown>) : null;
 }
 
-export function updateSourceConfig(
+export async function updateSourceConfig(
   id: string,
   updates: { baseUrl?: string; enabled?: boolean; language?: string }
-): SourceConfig | null {
-  const existing = getSourceConfig(id);
+): Promise<SourceConfig | null> {
+  const existing = await getSourceConfig(id);
   if (!existing) return null;
 
-  const db = getDb();
+  const db = await getDb();
   const now = new Date().toISOString();
-  const nextUrl = updates.baseUrl !== undefined ? updates.baseUrl.trim().replace(/\/+$/, "") : existing.baseUrl;
-  const nextEnabled = updates.enabled !== undefined ? (updates.enabled ? 1 : 0) : (existing.enabled ? 1 : 0);
+  const nextUrl =
+    updates.baseUrl !== undefined
+      ? updates.baseUrl.trim().replace(/\/+$/, "")
+      : existing.baseUrl;
+  const nextEnabled =
+    updates.enabled !== undefined
+      ? updates.enabled
+        ? 1
+        : 0
+      : existing.enabled
+      ? 1
+      : 0;
   const nextLang = updates.language !== undefined ? updates.language : existing.language;
 
-  db.prepare(
-    `UPDATE source_configs SET base_url = ?, enabled = ?, language = ?, updated_at = ? WHERE id = ?`
-  ).run(nextUrl, nextEnabled, nextLang, now, id);
+  await db.execute({
+    sql: `UPDATE source_configs SET base_url = ?, enabled = ?, language = ?, updated_at = ? WHERE id = ?`,
+    args: [nextUrl, nextEnabled, nextLang, now, id],
+  });
 
   return getSourceConfig(id);
 }
 
 // --- Bookmarks / Library ---
 
-interface RawBookmarkRow {
-  id: string;
-  user_id: string;
-  source_id: string;
-  comic_id: string;
-  title: string;
-  cover_url: string;
-  category: string;
-  status: BookmarkStatus;
-  created_at: string;
-  updated_at: string;
-}
-
-function mapBookmark(row: RawBookmarkRow): BookmarkRecord {
+function mapBookmark(row: Record<string, unknown>): BookmarkRecord {
   return {
-    id: row.id,
-    userId: row.user_id,
-    sourceId: row.source_id,
-    comicId: row.comic_id,
-    title: row.title,
-    coverUrl: row.cover_url,
-    category: row.category,
-    status: row.status,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    id: String(row.id),
+    userId: String(row.user_id),
+    sourceId: String(row.source_id),
+    comicId: String(row.comic_id),
+    title: String(row.title),
+    coverUrl: String(row.cover_url || ""),
+    category: String(row.category || "manga"),
+    status: String(row.status) as BookmarkStatus,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
   };
 }
 
-export function listBookmarks(userId: string, status?: BookmarkStatus): BookmarkRecord[] {
-  const db = getDb();
-  const rows = (
-    status
-      ? db
-          .prepare(
-            `SELECT * FROM bookmarks WHERE user_id = ? AND status = ? ORDER BY updated_at DESC`
-          )
-          .all(userId, status)
-      : db
-          .prepare(`SELECT * FROM bookmarks WHERE user_id = ? ORDER BY updated_at DESC`)
-          .all(userId)
-  ) as unknown as RawBookmarkRow[];
-  return rows.map(mapBookmark);
+export async function listBookmarks(
+  userId: string,
+  status?: BookmarkStatus
+): Promise<BookmarkRecord[]> {
+  const db = await getDb();
+  const res = status
+    ? await db.execute({
+        sql: `SELECT * FROM bookmarks WHERE user_id = ? AND status = ? ORDER BY updated_at DESC`,
+        args: [userId, status],
+      })
+    : await db.execute({
+        sql: `SELECT * FROM bookmarks WHERE user_id = ? ORDER BY updated_at DESC`,
+        args: [userId],
+      });
+  return res.rows.map((r) => mapBookmark(r as Record<string, unknown>));
 }
 
-export function upsertBookmark(input: {
+export async function upsertBookmark(input: {
   userId: string;
   sourceId: string;
   comicId: string;
@@ -306,110 +341,99 @@ export function upsertBookmark(input: {
   coverUrl: string;
   category: string;
   status: BookmarkStatus;
-}): BookmarkRecord {
-  const db = getDb();
+}): Promise<BookmarkRecord> {
+  const db = await getDb();
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
 
-  db.prepare(
-    `INSERT INTO bookmarks (id, user_id, source_id, comic_id, title, cover_url, category, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, source_id, comic_id) DO UPDATE SET
-       title = excluded.title,
-       cover_url = excluded.cover_url,
-       category = excluded.category,
-       status = excluded.status,
-       updated_at = excluded.updated_at`
-  ).run(
-    id,
-    input.userId,
-    input.sourceId,
-    input.comicId,
-    input.title,
-    input.coverUrl,
-    input.category,
-    input.status,
-    now,
-    now
-  );
+  await db.execute({
+    sql: `INSERT INTO bookmarks (id, user_id, source_id, comic_id, title, cover_url, category, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, source_id, comic_id) DO UPDATE SET
+            title = excluded.title,
+            cover_url = excluded.cover_url,
+            category = excluded.category,
+            status = excluded.status,
+            updated_at = excluded.updated_at`,
+    args: [
+      id,
+      input.userId,
+      input.sourceId,
+      input.comicId,
+      input.title,
+      input.coverUrl,
+      input.category,
+      input.status,
+      now,
+      now,
+    ],
+  });
 
-  const row = db
-    .prepare(
-      `SELECT * FROM bookmarks WHERE user_id = ? AND source_id = ? AND comic_id = ? LIMIT 1`
-    )
-    .get(input.userId, input.sourceId, input.comicId) as unknown as RawBookmarkRow;
-  return mapBookmark(row);
+  const res = await db.execute({
+    sql: `SELECT * FROM bookmarks WHERE user_id = ? AND source_id = ? AND comic_id = ? LIMIT 1`,
+    args: [input.userId, input.sourceId, input.comicId],
+  });
+  return mapBookmark(res.rows[0] as Record<string, unknown>);
 }
 
-export function deleteBookmark(userId: string, sourceId: string, comicId: string): boolean {
-  const db = getDb();
-  const result = db
-    .prepare(
-      `DELETE FROM bookmarks WHERE user_id = ? AND source_id = ? AND comic_id = ?`
-    )
-    .run(userId, sourceId, comicId);
-  return Number(result.changes) > 0;
+export async function deleteBookmark(
+  userId: string,
+  sourceId: string,
+  comicId: string
+): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `DELETE FROM bookmarks WHERE user_id = ? AND source_id = ? AND comic_id = ?`,
+    args: [userId, sourceId, comicId],
+  });
+  return result.rowsAffected > 0;
 }
 
 // --- Reading History ---
 
-interface RawHistoryRow {
-  id: string;
-  user_id: string;
-  source_id: string;
-  comic_id: string;
-  comic_title: string;
-  cover_url: string;
-  chapter_id: string;
-  chapter_title: string;
-  chapter_number: string;
-  page_index: number;
-  total_pages: number;
-  updated_at: string;
-}
-
-function mapHistory(row: RawHistoryRow): ReadingHistoryRecord {
+function mapHistory(row: Record<string, unknown>): ReadingHistoryRecord {
   return {
-    id: row.id,
-    userId: row.user_id,
-    sourceId: row.source_id,
-    comicId: row.comic_id,
-    comicTitle: row.comic_title,
-    coverUrl: row.cover_url,
-    chapterId: row.chapter_id,
-    chapterTitle: row.chapter_title,
-    chapterNumber: row.chapter_number,
-    pageIndex: row.page_index,
-    totalPages: row.total_pages,
-    updatedAt: row.updated_at,
+    id: String(row.id),
+    userId: String(row.user_id),
+    sourceId: String(row.source_id),
+    comicId: String(row.comic_id),
+    comicTitle: String(row.comic_title),
+    coverUrl: String(row.cover_url || ""),
+    chapterId: String(row.chapter_id),
+    chapterTitle: String(row.chapter_title),
+    chapterNumber: String(row.chapter_number || ""),
+    pageIndex: Number(row.page_index || 0),
+    totalPages: Number(row.total_pages || 1),
+    updatedAt: String(row.updated_at),
   };
 }
 
-export function listReadingHistory(userId: string, limit = 50): ReadingHistoryRecord[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT * FROM reading_history WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?`
-    )
-    .all(userId, limit) as unknown as RawHistoryRow[];
-  return rows.map(mapHistory);
+export async function listReadingHistory(
+  userId: string,
+  limit = 50
+): Promise<ReadingHistoryRecord[]> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM reading_history WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?`,
+    args: [userId, limit],
+  });
+  return res.rows.map((r) => mapHistory(r as Record<string, unknown>));
 }
 
-export function getComicHistory(
+export async function getComicHistory(
   userId: string,
   sourceId: string,
   comicId: string
-): ReadingHistoryRecord | null {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT * FROM reading_history WHERE user_id = ? AND source_id = ? AND comic_id = ? LIMIT 1`
-    )
-    .get(userId, sourceId, comicId) as unknown as RawHistoryRow | undefined;
-  return row ? mapHistory(row) : null;
+): Promise<ReadingHistoryRecord | null> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT * FROM reading_history WHERE user_id = ? AND source_id = ? AND comic_id = ? LIMIT 1`,
+    args: [userId, sourceId, comicId],
+  });
+  return res.rows[0] ? mapHistory(res.rows[0] as Record<string, unknown>) : null;
 }
 
-export function upsertReadingHistory(input: {
+export async function upsertReadingHistory(input: {
   userId: string;
   sourceId: string;
   comicId: string;
@@ -420,53 +444,56 @@ export function upsertReadingHistory(input: {
   chapterNumber: string;
   pageIndex: number;
   totalPages: number;
-}): ReadingHistoryRecord {
-  const db = getDb();
+}): Promise<ReadingHistoryRecord> {
+  const db = await getDb();
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
 
-  db.prepare(
-    `INSERT INTO reading_history
-      (id, user_id, source_id, comic_id, comic_title, cover_url, chapter_id, chapter_title, chapter_number, page_index, total_pages, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(user_id, source_id, comic_id) DO UPDATE SET
-       comic_title = excluded.comic_title,
-       cover_url = excluded.cover_url,
-       chapter_id = excluded.chapter_id,
-       chapter_title = excluded.chapter_title,
-       chapter_number = excluded.chapter_number,
-       page_index = excluded.page_index,
-       total_pages = excluded.total_pages,
-       updated_at = excluded.updated_at`
-  ).run(
-    id,
-    input.userId,
-    input.sourceId,
-    input.comicId,
-    input.comicTitle,
-    input.coverUrl,
-    input.chapterId,
-    input.chapterTitle,
-    input.chapterNumber,
-    input.pageIndex,
-    input.totalPages,
-    now
-  );
+  await db.execute({
+    sql: `INSERT INTO reading_history
+            (id, user_id, source_id, comic_id, comic_title, cover_url, chapter_id, chapter_title, chapter_number, page_index, total_pages, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, source_id, comic_id) DO UPDATE SET
+            comic_title = excluded.comic_title,
+            cover_url = excluded.cover_url,
+            chapter_id = excluded.chapter_id,
+            chapter_title = excluded.chapter_title,
+            chapter_number = excluded.chapter_number,
+            page_index = excluded.page_index,
+            total_pages = excluded.total_pages,
+            updated_at = excluded.updated_at`,
+    args: [
+      id,
+      input.userId,
+      input.sourceId,
+      input.comicId,
+      input.comicTitle,
+      input.coverUrl,
+      input.chapterId,
+      input.chapterTitle,
+      input.chapterNumber,
+      input.pageIndex,
+      input.totalPages,
+      now,
+    ],
+  });
 
-  const row = db
-    .prepare(
-      `SELECT * FROM reading_history WHERE user_id = ? AND source_id = ? AND comic_id = ? LIMIT 1`
-    )
-    .get(input.userId, input.sourceId, input.comicId) as unknown as RawHistoryRow;
-  return mapHistory(row);
+  const res = await db.execute({
+    sql: `SELECT * FROM reading_history WHERE user_id = ? AND source_id = ? AND comic_id = ? LIMIT 1`,
+    args: [input.userId, input.sourceId, input.comicId],
+  });
+  return mapHistory(res.rows[0] as Record<string, unknown>);
 }
 
-export function deleteReadingHistory(userId: string, sourceId: string, comicId: string): boolean {
-  const db = getDb();
-  const result = db
-    .prepare(
-      `DELETE FROM reading_history WHERE user_id = ? AND source_id = ? AND comic_id = ?`
-    )
-    .run(userId, sourceId, comicId);
-  return Number(result.changes) > 0;
+export async function deleteReadingHistory(
+  userId: string,
+  sourceId: string,
+  comicId: string
+): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `DELETE FROM reading_history WHERE user_id = ? AND source_id = ? AND comic_id = ?`,
+    args: [userId, sourceId, comicId],
+  });
+  return result.rowsAffected > 0;
 }

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchEpisodeStreams } from "@/lib/anime/registry";
 
+export const maxDuration = 30;
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ sourceId: string; episodeId: string }> }

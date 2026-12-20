@@ -37,7 +37,7 @@ export function hashSessionToken(rawToken: string): string {
 
 export async function createUserSession(userId: string) {
   const { rawToken, tokenHash } = generateSessionToken();
-  const { expiresAt } = createSessionRecord(userId, tokenHash, 30);
+  const { expiresAt } = await createSessionRecord(userId, tokenHash, 30);
 
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, rawToken, {
@@ -55,7 +55,7 @@ export async function destroyCurrentSession() {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (rawToken) {
-    deleteSessionByTokenHash(hashSessionToken(rawToken));
+    await deleteSessionByTokenHash(hashSessionToken(rawToken));
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
 }
@@ -65,7 +65,7 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
     const cookieStore = await cookies();
     const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (!rawToken) return null;
-    return findUserBySessionTokenHash(hashSessionToken(rawToken));
+    return await findUserBySessionTokenHash(hashSessionToken(rawToken));
   } catch {
     return null;
   }

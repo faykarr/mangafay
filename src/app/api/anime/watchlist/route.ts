@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
       : undefined;
 
   return NextResponse.json({
-    watchlist: listAnimeWatchlist(user.id, status),
+    watchlist: await listAnimeWatchlist(user.id, status),
     authenticated: true,
   });
 }
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Data watchlist tidak valid." }, { status: 400 });
     }
 
-    const item = upsertAnimeWatchlist({
+    const item = await upsertAnimeWatchlist({
       userId: user.id,
       ...parsed.data,
     });
@@ -77,6 +77,6 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  const deleted = deleteAnimeWatchlist(user.id, sourceId, animeId);
+  const deleted = await deleteAnimeWatchlist(user.id, sourceId, animeId);
   return NextResponse.json({ deleted });
 }

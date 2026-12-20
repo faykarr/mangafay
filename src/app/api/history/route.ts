@@ -31,12 +31,12 @@ export async function GET(request: NextRequest) {
   const comicId = searchParams.get("comicId");
 
   if (sourceId && comicId) {
-    const item = getComicHistory(user.id, sourceId, comicId);
+    const item = await getComicHistory(user.id, sourceId, comicId);
     return NextResponse.json({ item, authenticated: true });
   }
 
   return NextResponse.json({
-    history: listReadingHistory(user.id, 60),
+    history: await listReadingHistory(user.id, 60),
     authenticated: true,
   });
 }
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Data riwayat tidak valid." }, { status: 400 });
     }
 
-    const item = upsertReadingHistory({
+    const item = await upsertReadingHistory({
       userId: user.id,
       ...parsed.data,
     });
@@ -77,6 +77,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Parameter sourceId dan comicId wajib diisi." }, { status: 400 });
   }
 
-  const deleted = deleteReadingHistory(user.id, sourceId, comicId);
+  const deleted = await deleteReadingHistory(user.id, sourceId, comicId);
   return NextResponse.json({ deleted });
 }

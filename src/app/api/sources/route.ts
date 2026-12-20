@@ -11,7 +11,7 @@ const updateSchema = z.object({
 });
 
 export async function GET() {
-  return NextResponse.json({ sources: listSourceConfigs() });
+  return NextResponse.json({ sources: await listSourceConfigs() });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -32,7 +32,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const updated = updateSourceConfig(parsed.data.id, {
+    const updated = await updateSourceConfig(parsed.data.id, {
       baseUrl: parsed.data.baseUrl,
       enabled: parsed.data.enabled,
       language: parsed.data.language,

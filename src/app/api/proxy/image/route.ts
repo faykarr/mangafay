@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DEFAULT_USER_AGENT, isSafeRemoteUrl } from "@/lib/sources/http";
 
+export const maxDuration = 30;
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const rawUrl = searchParams.get("url") || "";

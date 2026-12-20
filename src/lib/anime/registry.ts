@@ -28,10 +28,10 @@ export interface AggregatedAnimeResponse {
   sources: SourceStatusSummary[];
 }
 
-function getActiveAnimeSources(
+async function getActiveAnimeSources(
   sourceFilter?: string
-): Array<{ config: AnimeSourceConfig; provider: AnimeSourceProvider }> {
-  const configs = listAnimeSourceConfigs().filter((cfg) => cfg.enabled);
+): Promise<Array<{ config: AnimeSourceConfig; provider: AnimeSourceProvider }>> {
+  const configs = (await listAnimeSourceConfigs()).filter((cfg) => cfg.enabled);
   const filtered =
     sourceFilter && sourceFilter !== "all"
       ? configs.filter((c) => c.id === sourceFilter)
@@ -55,7 +55,7 @@ export async function exploreAnime(options: {
 }): Promise<AggregatedAnimeResponse> {
   const mode = options.mode ?? "ongoing";
   const page = options.page ?? 1;
-  const active = getActiveAnimeSources(options.sourceId);
+  const active = await getActiveAnimeSources(options.sourceId);
 
   const settled = await Promise.allSettled(
     active.map(async ({ config, provider }) => {
@@ -112,7 +112,7 @@ export async function searchAllAnimeSources(options: {
   if (!query) return { items: [], sources: [] };
 
   const page = options.page ?? 1;
-  const active = getActiveAnimeSources(options.sourceId);
+  const active = await getActiveAnimeSources(options.sourceId);
 
   const settled = await Promise.allSettled(
     active.map(async ({ config, provider }) => {
@@ -156,7 +156,7 @@ export async function searchAllAnimeSources(options: {
 }
 
 export async function getWeeklyAnimeSchedule(): Promise<ScheduleDay[]> {
-  const active = getActiveAnimeSources();
+  const active = await getActiveAnimeSources();
   for (const { config, provider } of active) {
     if (!provider.getSchedule) continue;
     try {
@@ -173,7 +173,7 @@ export async function fetchAnimeDetail(
   sourceId: string,
   animeId: string
 ): Promise<AnimeDetail | null> {
-  const config = getAnimeSourceConfig(sourceId);
+  const config = await getAnimeSourceConfig(sourceId);
   const provider = ANIME_PROVIDER_MAP[sourceId];
   if (!config || !provider) return null;
   const detail = await provider.getAnimeDetail(config.baseUrl, animeId);
@@ -185,7 +185,7 @@ export async function fetchEpisodeStreams(
   sourceId: string,
   episodeId: string
 ): Promise<EpisodeStreamData | null> {
-  const config = getAnimeSourceConfig(sourceId);
+  const config = await getAnimeSourceConfig(sourceId);
   const provider = ANIME_PROVIDER_MAP[sourceId];
   if (!config || !provider) return null;
   return provider.getEpisodeStreams(config.baseUrl, episodeId);
@@ -194,7 +194,7 @@ export async function fetchEpisodeStreams(
 export async function testAnimeSourceHealth(
   sourceId: string
 ): Promise<HealthCheckResult> {
-  const config = getAnimeSourceConfig(sourceId);
+  const config = await getAnimeSourceConfig(sourceId);
   const provider = ANIME_PROVIDER_MAP[sourceId];
   if (!config || !provider) {
     return {

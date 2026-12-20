@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { exploreAnime } from "@/lib/anime/registry";
 import type { AnimeExploreMode } from "@/lib/anime/types";
 
+export const maxDuration = 30;
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const rawMode = searchParams.get("mode") || "ongoing";

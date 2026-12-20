@@ -13,7 +13,7 @@ const updateSchema = z.object({
 });
 
 export async function GET() {
-  return NextResponse.json({ sources: listAnimeSourceConfigs() });
+  return NextResponse.json({ sources: await listAnimeSourceConfigs() });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -34,7 +34,7 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const updated = updateAnimeSourceConfig(parsed.data.id, {
+    const updated = await updateAnimeSourceConfig(parsed.data.id, {
       baseUrl: parsed.data.baseUrl,
       enabled: parsed.data.enabled,
     });

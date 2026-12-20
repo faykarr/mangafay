@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
       : undefined;
 
   return NextResponse.json({
-    bookmarks: listBookmarks(user.id, status),
+    bookmarks: await listBookmarks(user.id, status),
     authenticated: true,
   });
 }
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Data bookmark tidak valid." }, { status: 400 });
     }
 
-    const bookmark = upsertBookmark({
+    const bookmark = await upsertBookmark({
       userId: user.id,
       ...parsed.data,
     });
@@ -74,6 +74,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "Parameter sourceId dan comicId wajib diisi." }, { status: 400 });
   }
 
-  const deleted = deleteBookmark(user.id, sourceId, comicId);
+  const deleted = await deleteBookmark(user.id, sourceId, comicId);
   return NextResponse.json({ deleted });
 }

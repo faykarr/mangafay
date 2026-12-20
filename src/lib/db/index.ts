@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client } from "@libsql/client";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -9,6 +9,17 @@ export interface SourceConfigRow {
   base_url: string;
   enabled: number;
   categories_json: string;
+  language: string;
+  priority: number;
+  updated_at: string;
+}
+
+export interface AnimeSourceConfigRow {
+  id: string;
+  name: string;
+  description: string;
+  base_url: string;
+  enabled: number;
   language: string;
   priority: number;
   updated_at: string;
@@ -50,9 +61,9 @@ const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
   },
   {
     id: "mangadex",
-    name: "MangaDex (Sub Indo — Opsional/VPN)",
+    name: "MangaDex (Sub Indo)",
     description:
-      "API resmi MangaDex Sub Indo. Nonaktif secara default karena sering diblokir ISP lokal; aktifkan jika kamu memakai DNS/VPN.",
+      "API resmi MangaDex Sub Indo (sangat lancar di server cloud / Vercel; di ISP lokal Indonesia mungkin perlu DNS/VPN).",
     base_url: "https://api.mangadex.org",
     enabled: 0,
     categories_json: JSON.stringify(["manga", "manhwa", "manhua", "marvel"]),
@@ -60,17 +71,6 @@ const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
     priority: 4,
   },
 ];
-
-export interface AnimeSourceConfigRow {
-  id: string;
-  name: string;
-  description: string;
-  base_url: string;
-  enabled: number;
-  language: string;
-  priority: number;
-  updated_at: string;
-}
 
 const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
   {
@@ -105,14 +105,39 @@ const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
   },
 ];
 
-let dbInstance: DatabaseSync | null = null;
-let currentDbPath: string | null = null;
+let clientInstance: Client | null = null;
+let currentUrlKey: string | null = null;
+let initPromise: Promise<void> | null = null;
 
-function initSchema(db: DatabaseSync) {
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
+function resolveDbConfig(): { url: string; authToken?: string } {
+  if (process.env.MANGAFAY_DB_PATH === ":memory:") {
+    return { url: ":memory:" };
+  }
 
+  if (process.env.TURSO_DATABASE_URL) {
+    return {
+      url: process.env.TURSO_DATABASE_URL.trim(),
+      authToken: process.env.TURSO_AUTH_TOKEN?.trim(),
+    };
+  }
+
+  // Fallback for serverless ephemeral environments if Turso is not yet configured
+  if (process.env.VERCEL) {
+    return { url: "file:/tmp/mangafay.db" };
+  }
+
+  const localPath =
+    process.env.MANGAFAY_DB_PATH ||
+    path.join(process.cwd(), "data", "mangafay.db");
+  const dir = path.dirname(localPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return { url: `file:${localPath.replace(/\\/g, "/")}` };
+}
+
+async function initSchema(client: Client) {
+  await client.executeMultiple(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       username TEXT NOT NULL UNIQUE,
@@ -224,90 +249,67 @@ function initSchema(db: DatabaseSync) {
   `);
 
   const now = new Date().toISOString();
-  const insertStmt = db.prepare(`
-    INSERT OR IGNORE INTO source_configs
-      (id, name, description, base_url, enabled, categories_json, language, priority, updated_at)
-    VALUES
-      (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
 
   for (const src of DEFAULT_SOURCES) {
-    insertStmt.run(
-      src.id,
-      src.name,
-      src.description,
-      src.base_url,
-      src.enabled,
-      src.categories_json,
-      src.language,
-      src.priority,
-      now
-    );
+    await client.execute({
+      sql: `INSERT OR IGNORE INTO source_configs
+              (id, name, description, base_url, enabled, categories_json, language, priority, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        src.id,
+        src.name,
+        src.description,
+        src.base_url,
+        src.enabled,
+        src.categories_json,
+        src.language,
+        src.priority,
+        now,
+      ],
+    });
   }
-
-  // Auto-migrate broken legacy readallcomics URL to working xoxocomic URL
-  db.prepare(
-    `UPDATE source_configs SET base_url = 'https://xoxocomic.com', updated_at = ?
-     WHERE id = 'marvel-comics' AND base_url = 'https://readallcomics.com'`
-  ).run(now);
-
-  // Disable MangaDex by default if it was still using the initial broken ISP state
-  db.prepare(
-    `UPDATE source_configs SET enabled = 0, priority = 4, name = 'MangaDex (Sub Indo — Opsional/VPN)'
-     WHERE id = 'mangadex' AND priority = 1`
-  ).run();
-
-  const insertAnimeSource = db.prepare(`
-    INSERT OR IGNORE INTO anime_source_configs
-      (id, name, description, base_url, enabled, language, priority, updated_at)
-    VALUES
-      (?, ?, ?, ?, ?, ?, ?, ?)
-  `);
 
   for (const src of DEFAULT_ANIME_SOURCES) {
-    insertAnimeSource.run(
-      src.id,
-      src.name,
-      src.description,
-      src.base_url,
-      src.enabled,
-      src.language,
-      src.priority,
-      now
-    );
+    await client.execute({
+      sql: `INSERT OR IGNORE INTO anime_source_configs
+              (id, name, description, base_url, enabled, language, priority, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        src.id,
+        src.name,
+        src.description,
+        src.base_url,
+        src.enabled,
+        src.language,
+        src.priority,
+        now,
+      ],
+    });
   }
-
-  // Ensure Otakudesu is priority #1 on existing databases
-  db.prepare(`UPDATE anime_source_configs SET priority = 2 WHERE id = 'anoboy' AND priority = 1`).run();
-  db.prepare(`UPDATE anime_source_configs SET priority = 3 WHERE id = 'samehadaku' AND priority = 2`).run();
 }
 
-export function getDb(): DatabaseSync {
-  const targetPath =
-    process.env.MANGAFAY_DB_PATH ||
-    path.join(process.cwd(), "data", "mangafay.db");
+export async function getDb(): Promise<Client> {
+  const cfg = resolveDbConfig();
+  const key = `${cfg.url}|${cfg.authToken || ""}`;
 
-  if (dbInstance && currentDbPath === targetPath) {
-    return dbInstance;
+  if (!clientInstance || currentUrlKey !== key) {
+    clientInstance = createClient(cfg);
+    currentUrlKey = key;
+    initPromise = initSchema(clientInstance);
   }
 
-  if (targetPath !== ":memory:") {
-    const dir = path.dirname(targetPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
+  if (initPromise) {
+    await initPromise;
   }
 
-  dbInstance = new DatabaseSync(targetPath);
-  currentDbPath = targetPath;
-  initSchema(dbInstance);
-  return dbInstance;
+  return clientInstance;
 }
 
 export function resetDbForTests() {
-  if (dbInstance) {
-    dbInstance.close();
-    dbInstance = null;
-    currentDbPath = null;
+  if (clientInstance) {
+    clientInstance.close();
+    clientInstance = null;
+    currentUrlKey = null;
+    initPromise = null;
   }
 }

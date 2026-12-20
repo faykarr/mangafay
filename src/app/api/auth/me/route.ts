@@ -33,7 +33,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Data preferensi tidak valid." }, { status: 400 });
     }
 
-    const updated = updateUserPreferences(user.id, parsed.data);
+    const updated = await updateUserPreferences(user.id, parsed.data);
     return NextResponse.json({ user: updated });
   } catch {
     return NextResponse.json({ error: "Gagal menyimpan preferensi." }, { status: 500 });

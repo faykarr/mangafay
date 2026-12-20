@@ -29,12 +29,12 @@ export async function GET(request: NextRequest) {
   const animeId = searchParams.get("animeId");
 
   if (sourceId && animeId) {
-    const item = getAnimeHistory(user.id, sourceId, animeId);
+    const item = await getAnimeHistory(user.id, sourceId, animeId);
     return NextResponse.json({ item, authenticated: true });
   }
 
   return NextResponse.json({
-    history: listAnimeWatchHistory(user.id, 60),
+    history: await listAnimeWatchHistory(user.id, 60),
     authenticated: true,
   });
 }
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Data riwayat anime tidak valid." }, { status: 400 });
     }
 
-    const item = upsertAnimeWatchHistory({
+    const item = await upsertAnimeWatchHistory({
       userId: user.id,
       ...parsed.data,
     });
@@ -78,6 +78,6 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  const deleted = deleteAnimeWatchHistory(user.id, sourceId, animeId);
+  const deleted = await deleteAnimeWatchHistory(user.id, sourceId, animeId);
   return NextResponse.json({ deleted });
 }

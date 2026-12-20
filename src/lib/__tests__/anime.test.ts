@@ -67,24 +67,24 @@ describe("SQLite Anime Repositories", () => {
     delete process.env.MANGAFAY_DB_PATH;
   });
 
-  it("seeds anime sources and manages watchlist + watch history", () => {
-    const sources = listAnimeSourceConfigs();
+  it("seeds anime sources and manages watchlist + watch history", async () => {
+    const sources = await listAnimeSourceConfigs();
     expect(sources.map((s) => s.id)).toEqual(["otakudesu", "anoboy", "samehadaku"]);
 
-    const updated = updateAnimeSourceConfig("anoboy", {
+    const updated = await updateAnimeSourceConfig("anoboy", {
       baseUrl: "https://anoboy.newdomain/",
       enabled: false,
     });
     expect(updated?.baseUrl).toBe("https://anoboy.newdomain");
     expect(updated?.enabled).toBe(false);
 
-    const user = createUser({
+    const user = await createUser({
       username: "otaku_id",
       email: "otaku@example.com",
       passwordHash: hashPassword("secret123"),
     });
 
-    upsertAnimeWatchlist({
+    await upsertAnimeWatchlist({
       userId: user.id,
       sourceId: "anoboy",
       animeId: "one-piece",
@@ -92,9 +92,9 @@ describe("SQLite Anime Repositories", () => {
       coverUrl: "/api/proxy/image?url=https://example.com/op.jpg",
       status: "watching",
     });
-    expect(listAnimeWatchlist(user.id, "watching")).toHaveLength(1);
+    expect(await listAnimeWatchlist(user.id, "watching")).toHaveLength(1);
 
-    upsertAnimeWatchHistory({
+    await upsertAnimeWatchHistory({
       userId: user.id,
       sourceId: "anoboy",
       animeId: "one-piece",
@@ -105,10 +105,10 @@ describe("SQLite Anime Repositories", () => {
       episodeNumber: "1120",
     });
 
-    const hist = getAnimeHistory(user.id, "anoboy", "one-piece");
+    const hist = await getAnimeHistory(user.id, "anoboy", "one-piece");
     expect(hist?.episodeNumber).toBe("1120");
-    expect(deleteAnimeWatchlist(user.id, "anoboy", "one-piece")).toBe(true);
-    expect(listAnimeWatchlist(user.id)).toHaveLength(0);
+    expect(await deleteAnimeWatchlist(user.id, "anoboy", "one-piece")).toBe(true);
+    expect(await listAnimeWatchlist(user.id)).toHaveLength(0);
   });
 });
 

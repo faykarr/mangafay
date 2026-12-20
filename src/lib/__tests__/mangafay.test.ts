@@ -81,8 +81,8 @@ describe("SQLite Repositories (In-Memory)", () => {
     delete process.env.MANGAFAY_DB_PATH;
   });
 
-  it("seeds default sources and allows updating baseUrl and enabled state", () => {
-    const sources = listSourceConfigs();
+  it("seeds default sources and allows updating baseUrl and enabled state", async () => {
+    const sources = await listSourceConfigs();
     expect(sources.length).toBe(4);
     expect(sources.map((s) => s.id)).toEqual([
       "komikindo",
@@ -91,7 +91,7 @@ describe("SQLite Repositories (In-Memory)", () => {
       "mangadex",
     ]);
 
-    const updated = updateSourceConfig("marvel-comics", {
+    const updated = await updateSourceConfig("marvel-comics", {
       baseUrl: "https://komikmarvel.example.com/",
       enabled: false,
     });
@@ -99,20 +99,20 @@ describe("SQLite Repositories (In-Memory)", () => {
     expect(updated?.enabled).toBe(false);
   });
 
-  it("manages multi-user accounts, sessions, bookmarks, and reading history", () => {
-    const user = createUser({
+  it("manages multi-user accounts, sessions, bookmarks, and reading history", async () => {
+    const user = await createUser({
       username: "faykar",
       email: "faykar@example.com",
       passwordHash: hashPassword("password123"),
     });
 
-    expect(findUserByEmailOrUsername("faykar")?.id).toBe(user.id);
+    expect((await findUserByEmailOrUsername("faykar"))?.id).toBe(user.id);
 
     const { tokenHash } = generateSessionToken();
-    createSessionRecord(user.id, tokenHash, 7);
-    expect(findUserBySessionTokenHash(tokenHash)?.username).toBe("faykar");
+    await createSessionRecord(user.id, tokenHash, 7);
+    expect((await findUserBySessionTokenHash(tokenHash))?.username).toBe("faykar");
 
-    upsertBookmark({
+    await upsertBookmark({
       userId: user.id,
       sourceId: "mangadex",
       comicId: "comic-1",
@@ -122,10 +122,10 @@ describe("SQLite Repositories (In-Memory)", () => {
       status: "reading",
     });
 
-    expect(listBookmarks(user.id, "reading")).toHaveLength(1);
-    expect(listBookmarks(user.id, "completed")).toHaveLength(0);
+    expect(await listBookmarks(user.id, "reading")).toHaveLength(1);
+    expect(await listBookmarks(user.id, "completed")).toHaveLength(0);
 
-    upsertReadingHistory({
+    await upsertReadingHistory({
       userId: user.id,
       sourceId: "mangadex",
       comicId: "comic-1",
@@ -138,12 +138,12 @@ describe("SQLite Repositories (In-Memory)", () => {
       totalPages: 24,
     });
 
-    const hist = getComicHistory(user.id, "mangadex", "comic-1");
+    const hist = await getComicHistory(user.id, "mangadex", "comic-1");
     expect(hist?.pageIndex).toBe(12);
     expect(hist?.totalPages).toBe(24);
 
-    expect(deleteBookmark(user.id, "mangadex", "comic-1")).toBe(true);
-    expect(listBookmarks(user.id)).toHaveLength(0);
+    expect(await deleteBookmark(user.id, "mangadex", "comic-1")).toBe(true);
+    expect(await listBookmarks(user.id)).toHaveLength(0);
   });
 });
 

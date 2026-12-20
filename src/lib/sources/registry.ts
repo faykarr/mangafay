@@ -36,8 +36,10 @@ export function getProviderImplementation(sourceId: string): SourceProvider | nu
   return PROVIDER_MAP[sourceId] ?? null;
 }
 
-function getActiveSources(sourceFilter?: string): Array<{ config: SourceConfig; provider: SourceProvider }> {
-  const configs = listSourceConfigs().filter((cfg) => cfg.enabled);
+async function getActiveSources(
+  sourceFilter?: string
+): Promise<Array<{ config: SourceConfig; provider: SourceProvider }>> {
+  const configs = (await listSourceConfigs()).filter((cfg) => cfg.enabled);
   const filtered = sourceFilter && sourceFilter !== "all"
     ? configs.filter((c) => c.id === sourceFilter)
     : configs;
@@ -59,7 +61,7 @@ export async function exploreComics(options: {
   const mode = options.mode ?? "popular";
   const category = options.category ?? "all";
   const page = options.page ?? 1;
-  const active = getActiveSources(options.sourceId);
+  const active = await getActiveSources(options.sourceId);
 
   const settled = await Promise.allSettled(
     active.map(async ({ config, provider }) => {
@@ -120,7 +122,7 @@ export async function searchAllSources(options: {
 
   const category = options.category ?? "all";
   const page = options.page ?? 1;
-  const active = getActiveSources(options.sourceId);
+  const active = await getActiveSources(options.sourceId);
 
   const settled = await Promise.allSettled(
     active.map(async ({ config, provider }) => {
@@ -170,7 +172,7 @@ export async function fetchComicDetail(
   sourceId: string,
   comicId: string
 ): Promise<ComicDetail | null> {
-  const config = getSourceConfig(sourceId);
+  const config = await getSourceConfig(sourceId);
   const provider = PROVIDER_MAP[sourceId];
   if (!config || !provider) return null;
   const detail = await provider.getComicDetail(config.baseUrl, comicId);
@@ -182,14 +184,14 @@ export async function fetchChapterPages(
   sourceId: string,
   chapterId: string
 ): Promise<ChapterPages | null> {
-  const config = getSourceConfig(sourceId);
+  const config = await getSourceConfig(sourceId);
   const provider = PROVIDER_MAP[sourceId];
   if (!config || !provider) return null;
   return provider.getChapterPages(config.baseUrl, chapterId);
 }
 
 export async function testSourceHealth(sourceId: string): Promise<HealthCheckResult> {
-  const config = getSourceConfig(sourceId);
+  const config = await getSourceConfig(sourceId);
   const provider = PROVIDER_MAP[sourceId];
   if (!config || !provider) {
     return {
