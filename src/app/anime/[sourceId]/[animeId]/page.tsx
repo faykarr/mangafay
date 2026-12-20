@@ -191,8 +191,8 @@ export default function AnimeDetailPage({
         Kembali ke Jelajah Anime
       </Link>
 
-      <div className="card md:card-side bg-base-200 border border-base-300 overflow-hidden">
-        <figure className="w-full md:w-56 shrink-0 bg-base-300 aspect-[2/3] md:aspect-auto">
+      <div className="card md:card-side bg-base-200 border border-base-300 overflow-visible">
+        <figure className="w-full md:w-56 shrink-0 bg-base-300 aspect-[2/3] md:aspect-auto rounded-t-box md:rounded-l-box md:rounded-tr-none overflow-hidden">
           {anime.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

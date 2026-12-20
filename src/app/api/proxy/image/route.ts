@@ -3,6 +3,28 @@ import { DEFAULT_USER_AGENT, isSafeRemoteUrl } from "@/lib/sources/http";
 
 export const maxDuration = 30;
 
+async function fetchImageResponse(url: string, referer?: string): Promise<Response> {
+  const headers: Record<string, string> = {
+    "User-Agent": DEFAULT_USER_AGENT,
+    Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+  };
+  if (referer && isSafeRemoteUrl(referer)) {
+    headers["Referer"] = referer;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    return await fetch(url, {
+      headers,
+      signal: controller.signal,
+      cache: "force-cache",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const rawUrl = searchParams.get("url") || "";
@@ -16,27 +38,24 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const headers: Record<string, string> = {
-      "User-Agent": DEFAULT_USER_AGENT,
-      Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-    };
+    let upstream = await fetchImageResponse(rawUrl, referer).catch(() => null);
 
-    if (referer && isSafeRemoteUrl(referer)) {
-      headers["Referer"] = referer;
+    // Fallback 1: retry without Referer if origin rejects Referer
+    if (!upstream || !upstream.ok) {
+      if (referer) {
+        upstream = await fetchImageResponse(rawUrl).catch(() => null);
+      }
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    // Fallback 2: use wsrv.nl global image proxy if origin blocks datacenter IPs (e.g., Vercel -> otakudesu.show)
+    if (!upstream || !upstream.ok) {
+      const wsrvUrl = `https://wsrv.nl/?url=${encodeURIComponent(rawUrl)}&output=webp`;
+      upstream = await fetchImageResponse(wsrvUrl).catch(() => null);
+    }
 
-    const upstream = await fetch(rawUrl, {
-      headers,
-      signal: controller.signal,
-      cache: "force-cache",
-    }).finally(() => clearTimeout(timer));
-
-    if (!upstream.ok) {
+    if (!upstream || !upstream.ok) {
       return NextResponse.json(
-        { error: `Gagal memuat gambar (HTTP ${upstream.status})` },
+        { error: `Gagal memuat gambar (HTTP ${upstream?.status || 502})` },
         { status: 502 }
       );
     }

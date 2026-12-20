@@ -50,20 +50,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-base-100 text-base-content pb-16 md:pb-0">
       <header className="sticky top-0 z-40 border-b border-base-300 bg-base-200/95 backdrop-blur">
-        <div className="navbar max-w-7xl mx-auto px-3 sm:px-4 min-h-14 gap-2">
-          <div className="navbar-start gap-2">
-            <Link href="/" className="btn btn-ghost px-2 text-lg font-bold tracking-tight">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 shrink-0">
+            <Link href="/" className="btn btn-ghost btn-sm px-2 text-base sm:text-lg font-bold tracking-tight">
               <BookOpen className="h-5 w-5 text-primary" />
               <span>MangaFay</span>
-              <span className="badge badge-success badge-xs hidden sm:inline-flex gap-1">
+              <span className="badge badge-success badge-xs hidden xl:inline-flex gap-1">
                 <ShieldCheck className="h-3 w-3" />
                 No Ads
               </span>
             </Link>
           </div>
 
-          <div className="navbar-center hidden lg:flex">
-            <ul className="menu menu-horizontal px-1 gap-1">
+          <nav className="hidden lg:flex items-center min-w-0">
+            <ul className="menu menu-horizontal menu-sm px-1 gap-0.5 flex-nowrap">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active =
@@ -74,7 +74,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      className={active ? "menu-active font-semibold" : ""}
+                      className={`whitespace-nowrap ${
+                        active ? "menu-active font-semibold" : ""
+                      }`}
                     >
                       <Icon className="h-4 w-4" />
                       {item.label}
@@ -83,11 +85,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </ul>
-          </div>
+          </nav>
 
-          <div className="navbar-end gap-1.5">
-            <form onSubmit={handleSearch} className="hidden sm:flex items-center">
-              <label className="input input-sm input-bordered flex items-center gap-2 w-44 md:w-56">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <form onSubmit={handleSearch} className="hidden xl:flex items-center">
+              <label className="input input-sm input-bordered flex items-center gap-2 w-48">
                 <Search className="h-3.5 w-3.5 opacity-60" />
                 <input
                   type="search"
@@ -108,14 +110,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div
                   tabIndex={0}
                   role="button"
-                  className="btn btn-ghost btn-sm gap-1.5"
+                  className="btn btn-ghost btn-sm gap-1.5 px-2"
                 >
                   <div className="avatar avatar-placeholder">
                     <div className="bg-primary text-primary-content w-6 rounded-full text-xs">
                       <span>{user.username.slice(0, 1).toUpperCase()}</span>
                     </div>
                   </div>
-                  <span className="hidden md:inline text-xs font-medium max-w-24 truncate">
+                  <span className="hidden md:inline text-xs font-medium max-w-20 truncate">
                     {user.username}
                   </span>
                 </div>

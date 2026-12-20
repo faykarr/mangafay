@@ -73,10 +73,15 @@ export const sankanimeComicProvider: SourceProvider = {
 
   async getPopular(baseUrl, page = 1, category: ExploreCategoryFilter = "all") {
     if (category === "marvel") return [];
-    const res = await fetchWithTimeout(
-      `${baseUrl}/comic/bacakomik/populer?page=${page}`,
-      { timeoutMs: 9000, headers: { Accept: "application/json" } }
-    );
+    // /populer returns a static top-30 list; paginate through /latest for page >= 2 so "Muat Lebih Banyak" never stalls
+    const endpoint =
+      page <= 1
+        ? `${baseUrl}/comic/bacakomik/populer?page=1`
+        : `${baseUrl}/comic/bacakomik/latest?page=${page - 1}`;
+    const res = await fetchWithTimeout(endpoint, {
+      timeoutMs: 9000,
+      headers: { Accept: "application/json" },
+    });
     if (!res.ok) throw new Error(`Sankanime Comic HTTP ${res.status}`);
     const json = (await res.json()) as { komikList?: SankaComicItem[] };
     const mapped = (json.komikList || [])
