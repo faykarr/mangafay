@@ -26,26 +26,38 @@ function SearchContent() {
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [items, setItems] = useState<ComicSummary[]>([]);
   const [sources, setSources] = useState<SourceStatusSummary[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [searchedQuery, setSearchedQuery] = useState("");
 
   const executeSearch = useCallback(
-    async (q: string, cat: ExploreCategoryFilter, src: string) => {
+    async (
+      q: string,
+      cat: ExploreCategoryFilter,
+      src: string,
+      targetPage = 1,
+      append = false
+    ) => {
       const trimmed = q.trim();
       if (!trimmed) {
         setItems([]);
         setSources([]);
         setSearchedQuery("");
+        setHasMore(false);
         return;
       }
 
-      setLoading(true);
+      if (append) setLoadingMore(true);
+      else setLoading(true);
       setSearchedQuery(trimmed);
       try {
         const params = new URLSearchParams({
           q: trimmed,
           category: cat,
           source: src,
+          page: String(targetPage),
         });
         const res = await fetch(`/api/comics/search?${params.toString()}`);
         if (res.ok) {
@@ -53,11 +65,24 @@ function SearchContent() {
             items: ComicSummary[];
             sources: SourceStatusSummary[];
           };
-          setItems(data.items || []);
+          const incoming = data.items || [];
           setSources(data.sources || []);
+          setPage(targetPage);
+          if (append) {
+            setItems((prev) => {
+              const seen = new Set(prev.map((c) => `${c.sourceId}-${c.id}`));
+              const fresh = incoming.filter((c) => !seen.has(`${c.sourceId}-${c.id}`));
+              setHasMore(fresh.length > 0);
+              return [...prev, ...fresh];
+            });
+          } else {
+            setItems(incoming);
+            setHasMore(incoming.length > 0);
+          }
         }
       } finally {
         setLoading(false);
+        setLoadingMore(false);
       }
     },
     []
@@ -66,7 +91,7 @@ function SearchContent() {
   useEffect(() => {
     setQueryInput(initialQuery);
     if (initialQuery) {
-      executeSearch(initialQuery, category, sourceFilter);
+      executeSearch(initialQuery, category, sourceFilter, 1, false);
     }
   }, [initialQuery, category, sourceFilter, executeSearch]);
 
@@ -196,10 +221,37 @@ function SearchContent() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {items.map((comic) => (
-            <ComicCard key={`${comic.sourceId}-${comic.id}`} comic={comic} />
-          ))}
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {items.map((comic) => (
+              <ComicCard key={`${comic.sourceId}-${comic.id}`} comic={comic} />
+            ))}
+          </div>
+
+          {hasMore && searchedQuery && (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() =>
+                  executeSearch(searchedQuery, category, sourceFilter, page + 1, true)
+                }
+                className="btn btn-primary btn-wide gap-2"
+              >
+                {loadingMore ? (
+                  <>
+                    <span className="loading loading-spinner loading-sm" />
+                    Memuat halaman {page + 1}...
+                  </>
+                ) : (
+                  <>Muat Lebih Banyak (Halaman {page + 1})</>
+                )}
+              </button>
+              <span className="text-xs text-base-content/60">
+                Menampilkan {items.length} hasil
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -191,31 +191,31 @@ export function parseMarvelChapterPagesHtml(
 export const marvelComicsProvider: SourceProvider = {
   id: "marvel-comics",
 
-  async getPopular(baseUrl, _page = 1, category: ExploreCategoryFilter = "all") {
+  async getPopular(baseUrl, page = 1, category: ExploreCategoryFilter = "all") {
     if (category === "manga" || category === "manhwa") return [];
-    const url = `${baseUrl}/search-comic?keyword=Marvel`;
+    const url = `${baseUrl}/search-comic?keyword=Marvel&page=${page}`;
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Marvel Source HTTP ${res.status}`);
     const html = await res.text();
-    return parseMarvelListHtml(html, baseUrl).slice(0, 20);
+    return parseMarvelListHtml(html, baseUrl);
   },
 
-  async getLatest(baseUrl, _page = 1, category: ExploreCategoryFilter = "all") {
+  async getLatest(baseUrl, page = 1, category: ExploreCategoryFilter = "all") {
     if (category === "manga" || category === "manhwa") return [];
-    const url = `${baseUrl}/search-comic?keyword=Spider-Man`;
+    const url = `${baseUrl}/search-comic?keyword=Spider-Man&page=${page}`;
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Marvel Source HTTP ${res.status}`);
     const html = await res.text();
-    return parseMarvelListHtml(html, baseUrl).slice(0, 20);
+    return parseMarvelListHtml(html, baseUrl);
   },
 
-  async search(baseUrl, query, _page = 1, category: ExploreCategoryFilter = "all") {
+  async search(baseUrl, query, page = 1, category: ExploreCategoryFilter = "all") {
     if (category === "manga" || category === "manhwa") return [];
-    const url = `${baseUrl}/search-comic?keyword=${encodeURIComponent(query)}`;
+    const url = `${baseUrl}/search-comic?keyword=${encodeURIComponent(query)}&page=${page}`;
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Marvel Search HTTP ${res.status}`);
     const html = await res.text();
-    return parseMarvelListHtml(html, baseUrl).slice(0, 20);
+    return parseMarvelListHtml(html, baseUrl);
   },
 
   async getComicDetail(baseUrl, comicId) {

@@ -369,7 +369,7 @@ export const otakudesuProvider: AnimeSourceProvider = {
     const path = page > 1 ? `/ongoing-anime/page/${page}/` : "/ongoing-anime/";
     const res = await fetchWithTimeout(`${baseUrl}${path}`, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Otakudesu HTTP ${res.status}`);
-    return parseOtakudesuListHtml(await res.text(), baseUrl).slice(0, 25);
+    return parseOtakudesuListHtml(await res.text(), baseUrl);
   },
 
   async getLatest(baseUrl, page = 1) {
@@ -380,14 +380,15 @@ export const otakudesuProvider: AnimeSourceProvider = {
     const path = page > 1 ? `/complete-anime/page/${page}/` : "/complete-anime/";
     const res = await fetchWithTimeout(`${baseUrl}${path}`, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Otakudesu HTTP ${res.status}`);
-    return parseOtakudesuListHtml(await res.text(), baseUrl).slice(0, 25);
+    return parseOtakudesuListHtml(await res.text(), baseUrl);
   },
 
-  async search(baseUrl, query) {
-    const url = `${baseUrl}/?s=${encodeURIComponent(query)}&post_type=anime`;
+  async search(baseUrl, query, page = 1) {
+    const pagePath = page > 1 ? `page/${page}/` : "";
+    const url = `${baseUrl}/${pagePath}?s=${encodeURIComponent(query)}&post_type=anime`;
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Otakudesu Search HTTP ${res.status}`);
-    return parseOtakudesuListHtml(await res.text(), baseUrl).slice(0, 25);
+    return parseOtakudesuListHtml(await res.text(), baseUrl);
   },
 
   async getSchedule(baseUrl) {

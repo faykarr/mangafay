@@ -202,7 +202,7 @@ export const komikIndoProvider: SourceProvider = {
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`KomikIndo HTTP ${res.status}`);
     const html = await res.text();
-    return parseKomikIndoListHtml(html, baseUrl).slice(0, 20);
+    return parseKomikIndoListHtml(html, baseUrl);
   },
 
   async getLatest(baseUrl, page = 1, category: ExploreCategoryFilter = "all") {
@@ -215,18 +215,19 @@ export const komikIndoProvider: SourceProvider = {
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`KomikIndo HTTP ${res.status}`);
     const html = await res.text();
-    return parseKomikIndoListHtml(html, baseUrl).slice(0, 20);
+    return parseKomikIndoListHtml(html, baseUrl);
   },
 
-  async search(baseUrl, query, _page = 1, category: ExploreCategoryFilter = "all") {
+  async search(baseUrl, query, page = 1, category: ExploreCategoryFilter = "all") {
     if (category === "marvel") return [];
-    const url = `${baseUrl}/?s=${encodeURIComponent(query)}`;
+    const pagePath = page > 1 ? `page/${page}/` : "";
+    const url = `${baseUrl}/${pagePath}?s=${encodeURIComponent(query)}`;
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`KomikIndo Search HTTP ${res.status}`);
     const html = await res.text();
     const items = parseKomikIndoListHtml(html, baseUrl);
-    if (category === "all") return items.slice(0, 20);
-    return items.filter((c) => c.category === category).slice(0, 20);
+    if (category === "all") return items;
+    return items.filter((c) => c.category === category);
   },
 
   async getComicDetail(baseUrl, comicId) {

@@ -207,45 +207,51 @@ export function parseSamehadakuEpisodeStreamsHtml(
 export const samehadakuProvider: AnimeSourceProvider = {
   id: "samehadaku",
 
-  async getOngoing(baseUrl) {
-    const res = await fetchWithTimeout(`${baseUrl}/anime/?status=ongoing&order=update`, {
+  async getOngoing(baseUrl, page = 1) {
+    const paged = page > 1 ? `&page=${page}` : "";
+    const res = await fetchWithTimeout(`${baseUrl}/anime/?status=ongoing&order=update${paged}`, {
       timeoutMs: 9000,
     }).catch(() => null);
     if (res && res.ok) {
       const list = parseSamehadakuListHtml(await res.text(), baseUrl);
-      if (list.length > 0) return list.slice(0, 20);
+      if (list.length > 0) return list;
     }
-    const homeRes = await fetchWithTimeout(baseUrl, { timeoutMs: 9000 });
+    const homeUrl = page > 1 ? `${baseUrl}/page/${page}/` : baseUrl;
+    const homeRes = await fetchWithTimeout(homeUrl, { timeoutMs: 9000 });
     if (!homeRes.ok) throw new Error(`Samehadaku HTTP ${homeRes.status}`);
-    return parseSamehadakuListHtml(await homeRes.text(), baseUrl).slice(0, 20);
+    return parseSamehadakuListHtml(await homeRes.text(), baseUrl);
   },
 
-  async getLatest(baseUrl) {
-    const res = await fetchWithTimeout(baseUrl, { timeoutMs: 9000 });
+  async getLatest(baseUrl, page = 1) {
+    const homeUrl = page > 1 ? `${baseUrl}/page/${page}/` : baseUrl;
+    const res = await fetchWithTimeout(homeUrl, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Samehadaku HTTP ${res.status}`);
-    return parseSamehadakuListHtml(await res.text(), baseUrl).slice(0, 20);
+    return parseSamehadakuListHtml(await res.text(), baseUrl);
   },
 
-  async getPopular(baseUrl) {
-    const res = await fetchWithTimeout(`${baseUrl}/anime/?order=popular`, {
+  async getPopular(baseUrl, page = 1) {
+    const paged = page > 1 ? `&page=${page}` : "";
+    const res = await fetchWithTimeout(`${baseUrl}/anime/?order=popular${paged}`, {
       timeoutMs: 9000,
     }).catch(() => null);
     if (res && res.ok) {
       const list = parseSamehadakuListHtml(await res.text(), baseUrl);
-      if (list.length > 0) return list.slice(0, 20);
+      if (list.length > 0) return list;
     }
-    const homeRes = await fetchWithTimeout(baseUrl, { timeoutMs: 9000 });
+    const homeUrl = page > 1 ? `${baseUrl}/page/${page}/` : baseUrl;
+    const homeRes = await fetchWithTimeout(homeUrl, { timeoutMs: 9000 });
     if (!homeRes.ok) throw new Error(`Samehadaku HTTP ${homeRes.status}`);
-    return parseSamehadakuListHtml(await homeRes.text(), baseUrl).slice(0, 20);
+    return parseSamehadakuListHtml(await homeRes.text(), baseUrl);
   },
 
-  async search(baseUrl, query) {
+  async search(baseUrl, query, page = 1) {
+    const pagePath = page > 1 ? `page/${page}/` : "";
     const res = await fetchWithTimeout(
-      `${baseUrl}/?s=${encodeURIComponent(query)}`,
+      `${baseUrl}/${pagePath}?s=${encodeURIComponent(query)}`,
       { timeoutMs: 9000 }
     );
     if (!res.ok) throw new Error(`Samehadaku Search HTTP ${res.status}`);
-    return parseSamehadakuListHtml(await res.text(), baseUrl).slice(0, 20);
+    return parseSamehadakuListHtml(await res.text(), baseUrl);
   },
 
   async getAnimeDetail(baseUrl, animeId) {

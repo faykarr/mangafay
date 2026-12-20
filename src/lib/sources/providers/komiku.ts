@@ -206,7 +206,7 @@ export const komikuProvider: SourceProvider = {
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Komiku HTTP ${res.status}`);
     const html = await res.text();
-    return parseKomikuListHtml(html, baseUrl).slice(0, 20);
+    return parseKomikuListHtml(html, baseUrl);
   },
 
   async getLatest(baseUrl, page = 1, category: ExploreCategoryFilter = "all") {
@@ -220,19 +220,20 @@ export const komikuProvider: SourceProvider = {
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Komiku HTTP ${res.status}`);
     const html = await res.text();
-    return parseKomikuListHtml(html, baseUrl).slice(0, 20);
+    return parseKomikuListHtml(html, baseUrl);
   },
 
-  async search(baseUrl, query, _page = 1, category: ExploreCategoryFilter = "all") {
+  async search(baseUrl, query, page = 1, category: ExploreCategoryFilter = "all") {
     if (category === "marvel") return [];
     const apiBase = getKomikuApiBase(baseUrl);
-    const url = `${apiBase}/?post_type=manga&s=${encodeURIComponent(query)}`;
+    const pagePath = page > 1 ? `page/${page}/` : "";
+    const url = `${apiBase}/${pagePath}?post_type=manga&s=${encodeURIComponent(query)}`;
     const res = await fetchWithTimeout(url, { timeoutMs: 9000 });
     if (!res.ok) throw new Error(`Komiku Search HTTP ${res.status}`);
     const html = await res.text();
     const items = parseKomikuListHtml(html, baseUrl);
-    if (category === "all") return items.slice(0, 20);
-    return items.filter((c) => c.category === category).slice(0, 20);
+    if (category === "all") return items;
+    return items.filter((c) => c.category === category);
   },
 
   async getComicDetail(baseUrl, comicId) {

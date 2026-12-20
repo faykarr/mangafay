@@ -31,36 +31,58 @@ export default function HomePage() {
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [items, setItems] = useState<ComicSummary[]>([]);
   const [sources, setSources] = useState<SourceStatusSummary[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recentHistory, setRecentHistory] = useState<ReadingHistoryRecord[]>([]);
 
-  const loadExplore = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        mode,
-        category,
-        source: sourceFilter,
-      });
-      const res = await fetch(`/api/comics/explore?${params.toString()}`);
-      if (!res.ok) throw new Error("Gagal mengambil katalog komik");
-      const data = (await res.json()) as {
-        items: ComicSummary[];
-        sources: SourceStatusSummary[];
-      };
-      setItems(data.items || []);
-      setSources(data.sources || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Terjadi kesalahan");
-    } finally {
-      setLoading(false);
-    }
-  }, [category, mode, sourceFilter]);
+  const loadExplore = useCallback(
+    async (targetPage = 1, append = false) => {
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({
+          mode,
+          category,
+          source: sourceFilter,
+          page: String(targetPage),
+        });
+        const res = await fetch(`/api/comics/explore?${params.toString()}`);
+        if (!res.ok) throw new Error("Gagal mengambil katalog komik");
+        const data = (await res.json()) as {
+          items: ComicSummary[];
+          sources: SourceStatusSummary[];
+        };
+        const incoming = data.items || [];
+        setSources(data.sources || []);
+        setPage(targetPage);
+
+        if (append) {
+          setItems((prev) => {
+            const seen = new Set(prev.map((c) => `${c.sourceId}-${c.id}`));
+            const fresh = incoming.filter((c) => !seen.has(`${c.sourceId}-${c.id}`));
+            setHasMore(fresh.length > 0);
+            return [...prev, ...fresh];
+          });
+        } else {
+          setItems(incoming);
+          setHasMore(incoming.length > 0);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Terjadi kesalahan");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [category, mode, sourceFilter]
+  );
 
   useEffect(() => {
-    loadExplore();
+    loadExplore(1, false);
   }, [loadExplore]);
 
   useEffect(() => {
@@ -233,7 +255,7 @@ export default function HomePage() {
 
           <button
             type="button"
-            onClick={loadExplore}
+            onClick={() => loadExplore(1, false)}
             className="btn btn-sm btn-ghost btn-square"
             title="Muat Ulang"
           >
@@ -270,7 +292,7 @@ export default function HomePage() {
         <div role="alert" className="alert alert-error">
           <AlertCircle className="h-5 w-5" />
           <span>{error}</span>
-          <button type="button" onClick={loadExplore} className="btn btn-sm">
+          <button type="button" onClick={() => loadExplore(1, false)} className="btn btn-sm">
             Coba Lagi
           </button>
         </div>
@@ -301,10 +323,35 @@ export default function HomePage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {items.map((comic) => (
-            <ComicCard key={`${comic.sourceId}-${comic.id}`} comic={comic} />
-          ))}
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {items.map((comic) => (
+              <ComicCard key={`${comic.sourceId}-${comic.id}`} comic={comic} />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => loadExplore(page + 1, true)}
+                className="btn btn-primary btn-wide gap-2"
+              >
+                {loadingMore ? (
+                  <>
+                    <span className="loading loading-spinner loading-sm" />
+                    Memuat halaman {page + 1}...
+                  </>
+                ) : (
+                  <>Muat Lebih Banyak (Halaman {page + 1})</>
+                )}
+              </button>
+              <span className="text-xs text-base-content/60">
+                Menampilkan {items.length} judul
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

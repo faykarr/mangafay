@@ -54,66 +54,100 @@ export default function AnimeExplorePage() {
 
   const [items, setItems] = useState<AnimeSummary[]>([]);
   const [sources, setSources] = useState<SourceStatusSummary[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [schedule, setSchedule] = useState<ScheduleDay[]>([]);
   const [selectedDay, setSelectedDay] = useState<string>(getTodayKey());
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [recentHistory, setRecentHistory] = useState<AnimeWatchHistoryRecord[]>([]);
 
-  const loadExplore = useCallback(async () => {
-    setLoading(true);
-    try {
-      if (activeSearch) {
+  const loadExplore = useCallback(
+    async (targetPage = 1, append = false) => {
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      try {
+        if (activeSearch) {
+          const params = new URLSearchParams({
+            q: activeSearch,
+            source: sourceFilter,
+            page: String(targetPage),
+          });
+          const res = await fetch(`/api/anime/search?${params.toString()}`);
+          if (res.ok) {
+            const data = (await res.json()) as {
+              items: AnimeSummary[];
+              sources: SourceStatusSummary[];
+            };
+            const incoming = data.items || [];
+            setSources(data.sources || []);
+            setPage(targetPage);
+            if (append) {
+              setItems((prev) => {
+                const seen = new Set(prev.map((a) => `${a.sourceId}-${a.id}`));
+                const fresh = incoming.filter((a) => !seen.has(`${a.sourceId}-${a.id}`));
+                setHasMore(fresh.length > 0);
+                return [...prev, ...fresh];
+              });
+            } else {
+              setItems(incoming);
+              setHasMore(incoming.length > 0);
+            }
+          }
+          return;
+        }
+
+        if (view === "schedule") {
+          const res = await fetch("/api/anime/schedule");
+          if (res.ok) {
+            const data = (await res.json()) as { schedule: ScheduleDay[] };
+            const sorted = [...(data.schedule || [])].sort(
+              (a, b) => DAY_ORDER.indexOf(a.dayKey) - DAY_ORDER.indexOf(b.dayKey)
+            );
+            setSchedule(sorted);
+            if (sorted.length > 0 && !sorted.some((d) => d.dayKey === selectedDay)) {
+              setSelectedDay(sorted[0].dayKey);
+            }
+          }
+          return;
+        }
+
         const params = new URLSearchParams({
-          q: activeSearch,
+          mode: view,
           source: sourceFilter,
+          page: String(targetPage),
         });
-        const res = await fetch(`/api/anime/search?${params.toString()}`);
+        const res = await fetch(`/api/anime/explore?${params.toString()}`);
         if (res.ok) {
           const data = (await res.json()) as {
             items: AnimeSummary[];
             sources: SourceStatusSummary[];
           };
-          setItems(data.items || []);
+          const incoming = data.items || [];
           setSources(data.sources || []);
-        }
-        return;
-      }
-
-      if (view === "schedule") {
-        const res = await fetch("/api/anime/schedule");
-        if (res.ok) {
-          const data = (await res.json()) as { schedule: ScheduleDay[] };
-          const sorted = [...(data.schedule || [])].sort(
-            (a, b) => DAY_ORDER.indexOf(a.dayKey) - DAY_ORDER.indexOf(b.dayKey)
-          );
-          setSchedule(sorted);
-          if (sorted.length > 0 && !sorted.some((d) => d.dayKey === selectedDay)) {
-            setSelectedDay(sorted[0].dayKey);
+          setPage(targetPage);
+          if (append) {
+            setItems((prev) => {
+              const seen = new Set(prev.map((a) => `${a.sourceId}-${a.id}`));
+              const fresh = incoming.filter((a) => !seen.has(`${a.sourceId}-${a.id}`));
+              setHasMore(fresh.length > 0);
+              return [...prev, ...fresh];
+            });
+          } else {
+            setItems(incoming);
+            setHasMore(incoming.length > 0);
           }
         }
-        return;
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
       }
-
-      const params = new URLSearchParams({
-        mode: view,
-        source: sourceFilter,
-      });
-      const res = await fetch(`/api/anime/explore?${params.toString()}`);
-      if (res.ok) {
-        const data = (await res.json()) as {
-          items: AnimeSummary[];
-          sources: SourceStatusSummary[];
-        };
-        setItems(data.items || []);
-        setSources(data.sources || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [activeSearch, view, sourceFilter, selectedDay]);
+    },
+    [activeSearch, view, sourceFilter, selectedDay]
+  );
 
   useEffect(() => {
-    loadExplore();
+    loadExplore(1, false);
   }, [loadExplore]);
 
   useEffect(() => {
@@ -324,7 +358,7 @@ export default function AnimeExplorePage() {
             </select>
             <button
               type="button"
-              onClick={loadExplore}
+              onClick={() => loadExplore(1, false)}
               className="btn btn-sm btn-ghost btn-square"
               title="Muat Ulang"
             >
@@ -424,10 +458,35 @@ export default function AnimeExplorePage() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {items.map((anime) => (
-            <AnimeCard key={`${anime.sourceId}-${anime.id}`} anime={anime} />
-          ))}
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {items.map((anime) => (
+              <AnimeCard key={`${anime.sourceId}-${anime.id}`} anime={anime} />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="flex flex-col items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => loadExplore(page + 1, true)}
+                className="btn btn-primary btn-wide gap-2"
+              >
+                {loadingMore ? (
+                  <>
+                    <span className="loading loading-spinner loading-sm" />
+                    Memuat halaman {page + 1}...
+                  </>
+                ) : (
+                  <>Muat Lebih Banyak (Halaman {page + 1})</>
+                )}
+              </button>
+              <span className="text-xs text-base-content/60">
+                Menampilkan {items.length} anime
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

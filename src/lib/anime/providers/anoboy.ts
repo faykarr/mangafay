@@ -295,41 +295,45 @@ export function parseAnoboyDetailHtml(
 export const anoboyProvider: AnimeSourceProvider = {
   id: "anoboy",
 
-  async getOngoing(baseUrl) {
-    const res = await fetchWithTimeout(`${baseUrl}/?abch_view=ongoing`, {
+  async getOngoing(baseUrl, page = 1) {
+    const paged = page > 1 ? `&paged=${page}` : "";
+    const res = await fetchWithTimeout(`${baseUrl}/?abch_view=ongoing${paged}`, {
       timeoutMs: 9000,
     });
     if (!res.ok) throw new Error(`Anoboy HTTP ${res.status}`);
     const html = await res.text();
-    return parseAnoboyListHtml(html, baseUrl).slice(0, 20);
+    return parseAnoboyListHtml(html, baseUrl);
   },
 
-  async getLatest(baseUrl) {
-    const res = await fetchWithTimeout(`${baseUrl}/?abch_view=latest`, {
+  async getLatest(baseUrl, page = 1) {
+    const paged = page > 1 ? `&paged=${page}` : "";
+    const res = await fetchWithTimeout(`${baseUrl}/?abch_view=latest${paged}`, {
       timeoutMs: 9000,
     });
     if (!res.ok) throw new Error(`Anoboy HTTP ${res.status}`);
     const html = await res.text();
-    return parseAnoboyListHtml(html, baseUrl).slice(0, 20);
+    return parseAnoboyListHtml(html, baseUrl);
   },
 
-  async getPopular(baseUrl) {
-    const res = await fetchWithTimeout(`${baseUrl}/?abch_view=recommended`, {
+  async getPopular(baseUrl, page = 1) {
+    const paged = page > 1 ? `&paged=${page}` : "";
+    const res = await fetchWithTimeout(`${baseUrl}/?abch_view=recommended${paged}`, {
       timeoutMs: 9000,
     });
     if (!res.ok) throw new Error(`Anoboy HTTP ${res.status}`);
     const html = await res.text();
-    return parseAnoboyListHtml(html, baseUrl).slice(0, 20);
+    return parseAnoboyListHtml(html, baseUrl);
   },
 
-  async search(baseUrl, query) {
+  async search(baseUrl, query, page = 1) {
+    const pagePath = page > 1 ? `page/${page}/` : "";
     const res = await fetchWithTimeout(
-      `${baseUrl}/?s=${encodeURIComponent(query)}`,
+      `${baseUrl}/${pagePath}?s=${encodeURIComponent(query)}`,
       { timeoutMs: 9000 }
     );
     if (!res.ok) throw new Error(`Anoboy Search HTTP ${res.status}`);
     const html = await res.text();
-    return parseAnoboyListHtml(html, baseUrl).slice(0, 20);
+    return parseAnoboyListHtml(html, baseUrl);
   },
 
   async getSchedule(baseUrl) {
