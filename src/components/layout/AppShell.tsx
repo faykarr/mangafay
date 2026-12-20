@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -97,6 +98,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
               </label>
             </form>
+
+            <InstallAppButton variant="navbar" />
 
             <ThemeSwitcher />
 

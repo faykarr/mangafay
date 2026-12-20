@@ -1,18 +1,45 @@
 {
-  "name": "MangaFay - Baca Manga & Komik Marvel Bebas Iklan",
+  "id": "/",
+  "name": "MangaFay - Baca Manga, Komik Marvel & Nonton Anime",
   "short_name": "MangaFay",
-  "description": "Aplikasi baca manga, manhwa, dan komik Marvel subtitle Indonesia dari berbagai sumber tanpa iklan.",
+  "description": "Aplikasi baca manga, komik Marvel, dan nonton anime Sub Indo bebas iklan.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#1d232a",
   "theme_color": "#1d232a",
   "orientation": "portrait-primary",
+  "categories": ["entertainment", "books", "comics"],
   "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

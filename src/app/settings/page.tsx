@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AVAILABLE_THEMES, useApp } from "@/components/providers/AppProvider";
+import { InstallAppButton } from "@/components/pwa/InstallAppButton";
 import type { SourceConfig } from "@/lib/db/repositories";
 import type { AnimeSourceConfig } from "@/lib/db/anime-repositories";
 import type { HealthCheckResult } from "@/lib/sources/types";
@@ -194,6 +195,9 @@ export default function SettingsPage() {
           Kelola provider Komik & Anime aktif serta ubah Base URL kapan saja jika domain situs sumber berganti.
         </p>
       </div>
+
+      {/* Install Android App Card */}
+      <InstallAppButton variant="card" />
 
       {/* Anime Sources Management */}
       <section className="space-y-4">

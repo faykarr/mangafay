@@ -16,6 +16,11 @@ export const AVAILABLE_THEMES = [
   { id: "emerald", label: "Emerald" },
 ] as const;
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
 interface AppContextValue {
   user: PublicUser | null;
   authLoading: boolean;
@@ -23,6 +28,9 @@ interface AppContextValue {
   setTheme: (nextTheme: string) => void;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
+  canPromptInstall: boolean;
+  isInstalled: boolean;
+  triggerInstall: () => Promise<"accepted" | "dismissed" | "unavailable">;
 }
 
 const AppContext = createContext<AppContextValue>({
@@ -32,12 +40,18 @@ const AppContext = createContext<AppContextValue>({
   setTheme: () => {},
   refreshUser: async () => {},
   logout: async () => {},
+  canPromptInstall: false,
+  isInstalled: false,
+  triggerInstall: async () => "unavailable",
 });
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [theme, setThemeState] = useState<string>("dark");
+  const [deferredPrompt, setDeferredPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
 
   const applyTheme = useCallback((next: string) => {
     setThemeState(next);
@@ -85,6 +99,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const triggerInstall = useCallback(async () => {
+    if (!deferredPrompt) return "unavailable" as const;
+    await deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
+    if (outcome === "accepted") {
+      setIsInstalled(true);
+    }
+    return outcome;
+  }, [deferredPrompt]);
+
   useEffect(() => {
     const saved = window.localStorage.getItem("mangafay_theme");
     if (saved) {
@@ -97,11 +122,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      Boolean((window.navigator as any).standalone);
+    if (standalone) {
+      setIsInstalled(true);
+    }
+
+    const onBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const onAppInstalled = () => {
+      setIsInstalled(true);
+      setDeferredPrompt(null);
+    };
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
   }, [applyTheme, refreshUser]);
 
   return (
     <AppContext.Provider
-      value={{ user, authLoading, theme, setTheme, refreshUser, logout }}
+      value={{
+        user,
+        authLoading,
+        theme,
+        setTheme,
+        refreshUser,
+        logout,
+        canPromptInstall: Boolean(deferredPrompt),
+        isInstalled,
+        triggerInstall,
+      }}
     >
       {children}
     </AppContext.Provider>
