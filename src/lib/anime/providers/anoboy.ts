@@ -197,18 +197,20 @@ export function parseAnoboyEpisodeStreamsHtml(
   const cleanMirrors = dedupeMirrors(mirrors);
   if (cleanMirrors.length === 0) return null;
 
-  // Try to detect prev/next episode and parent anime link
+  // Try to detect prev/next episode and parent anime link (excluding header/nav)
+  const $content = cheerio.load(html);
+  $content("header, nav").remove();
   const prevHref = resolveUrl(
     baseUrl,
-    $("a[rel='prev'], a:contains('Prev'), a:contains('Sebelumnya')").first().attr("href")
+    $content("a[rel='prev'], a:contains('Prev'), a:contains('Sebelumnya')").first().attr("href")
   );
   const nextHref = resolveUrl(
     baseUrl,
-    $("a[rel='next'], a:contains('Next'), a:contains('Selanjutnya')").first().attr("href")
+    $content("a[rel='next'], a:contains('Next'), a:contains('Selanjutnya')").first().attr("href")
   );
   const parentAnimeHref = resolveUrl(
     baseUrl,
-    $("a[href*='/anime/']").first().attr("href")
+    $content("a[href*='/anime/']").first().attr("href")
   );
 
   return {
@@ -345,9 +347,10 @@ export const anoboyProvider: AnimeSourceProvider = {
     if (!res.ok) return null;
     const html = await res.text();
 
-    // If user clicked an episode card from homepage, try resolving its parent /anime/ series page first
+    // If user clicked an episode card from homepage, try resolving its parent /anime/ series page first (ignoring header/nav)
     if (/episode-\d+/i.test(targetUrl)) {
       const $ = cheerio.load(html);
+      $("header, nav").remove();
       const parentHref = resolveUrl(baseUrl, $("a[href*='/anime/']").first().attr("href"));
       if (parentHref && parentHref !== targetUrl) {
         const parentRes = await fetchWithTimeout(parentHref, { timeoutMs: 9000 }).catch(() => null);

@@ -33,7 +33,8 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
 
   const [stream, setStream] = useState<EpisodeStreamData | null>(null);
   const [anime, setAnime] = useState<AnimeDetail | null>(null);
-  const [selectedMirrorIdx, setSelectedMirrorIdx] = useState(0);
+  const [selectedQuality, setSelectedQuality] = useState<string>("all");
+  const [selectedMirrorId, setSelectedMirrorId] = useState<string>("");
   const [playerKey, setPlayerKey] = useState(0);
   const [cinemaMode, setCinemaMode] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -43,7 +44,8 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
     let cancelled = false;
     setLoading(true);
     setError(null);
-    setSelectedMirrorIdx(0);
+    setSelectedQuality("all");
+    setSelectedMirrorId("");
 
     Promise.all([
       fetch(
@@ -68,6 +70,25 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
       .then(([epData, animeData]) => {
         if (cancelled) return;
         setStream(epData.episode);
+        const qualities = Array.from(
+          new Set(
+            epData.episode.mirrors
+              .map((m) => m.quality)
+              .filter((q): q is string => Boolean(q))
+          )
+        );
+        const preferredOrder = ["1080p", "720p", "480p", "360p"];
+        const bestQuality =
+          preferredOrder.find((q) => qualities.includes(q)) || "all";
+        setSelectedQuality(bestQuality);
+        const firstMatching =
+          bestQuality === "all"
+            ? epData.episode.mirrors[0]
+            : epData.episode.mirrors.find((m) => m.quality === bestQuality) ||
+              epData.episode.mirrors[0];
+        if (firstMatching) {
+          setSelectedMirrorId(firstMatching.id);
+        }
         if (animeData?.anime) {
           setAnime(animeData.anime);
         }
@@ -161,7 +182,33 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
     );
   };
 
-  const activeMirror = stream?.mirrors[selectedMirrorIdx] || null;
+  const availableQualities = useMemo(() => {
+    if (!stream) return [];
+    const set = new Set<string>();
+    for (const m of stream.mirrors) {
+      if (m.quality) set.add(m.quality);
+    }
+    const order = ["1080p", "720p", "480p", "360p"];
+    return Array.from(set).sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+  }, [stream]);
+
+  const filteredMirrors = useMemo(() => {
+    if (!stream) return [];
+    if (selectedQuality === "all" || availableQualities.length === 0) {
+      return stream.mirrors;
+    }
+    const matched = stream.mirrors.filter((m) => m.quality === selectedQuality);
+    return matched.length > 0 ? matched : stream.mirrors;
+  }, [stream, selectedQuality, availableQualities]);
+
+  const activeMirror =
+    filteredMirrors.find((m) => m.id === selectedMirrorId) ||
+    filteredMirrors[0] ||
+    null;
   const detailHref = `/anime/${encodeURIComponent(sourceId)}/${encodeURIComponent(
     anime?.id || stream?.animeId || decodedAnimeId
   )}`;
@@ -315,32 +362,66 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
                 </button>
               </div>
 
-              {/* Mirror Switcher */}
-              <div className="space-y-2 pt-1 border-t border-base-300">
-                <div className="flex items-center justify-between text-xs text-base-content/70">
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <Server className="h-3.5 w-3.5 text-primary" />
-                    Pilih Server / Mirror ({stream.mirrors.length}):
-                  </span>
-                  <span className="badge badge-xs badge-ghost">
-                    {activeMirror.type === "direct" ? "Direct HTML5" : "Sandboxed Embed"}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {stream.mirrors.map((mirror, idx) => (
-                    <button
-                      key={mirror.id}
-                      type="button"
-                      onClick={() => setSelectedMirrorIdx(idx)}
-                      className={`btn btn-xs sm:btn-sm ${
-                        idx === selectedMirrorIdx
-                          ? "btn-primary"
-                          : "btn-ghost bg-base-300"
-                      }`}
-                    >
-                      {mirror.label}
-                    </button>
-                  ))}
+              {/* Quality & Mirror Switcher */}
+              <div className="space-y-3 pt-2 border-t border-base-300">
+                {availableQualities.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-base-content/70">
+                      Kualitas Video:
+                    </span>
+                    <div className="join">
+                      {availableQualities.map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => {
+                            setSelectedQuality(q);
+                            const firstForQ = stream.mirrors.find(
+                              (m) => m.quality === q
+                            );
+                            if (firstForQ) setSelectedMirrorId(firstForQ.id);
+                          }}
+                          className={`btn btn-xs join-item ${
+                            selectedQuality === q
+                              ? "btn-secondary font-bold"
+                              : "btn-ghost bg-base-300"
+                          }`}
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-base-content/70">
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      <Server className="h-3.5 w-3.5 text-primary" />
+                      Pilih Server / Mirror ({filteredMirrors.length}):
+                    </span>
+                    <span className="badge badge-xs badge-ghost">
+                      {activeMirror.type === "direct"
+                        ? "Direct HTML5"
+                        : "Sandboxed Embed"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {filteredMirrors.map((mirror) => (
+                      <button
+                        key={mirror.id}
+                        type="button"
+                        onClick={() => setSelectedMirrorId(mirror.id)}
+                        className={`btn btn-xs sm:btn-sm ${
+                          mirror.id === activeMirror.id
+                            ? "btn-primary"
+                            : "btn-ghost bg-base-300"
+                        }`}
+                      >
+                        {mirror.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

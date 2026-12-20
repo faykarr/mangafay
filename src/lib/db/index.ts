@@ -74,6 +74,16 @@ export interface AnimeSourceConfigRow {
 
 const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
   {
+    id: "otakudesu",
+    name: "Otakudesu (Sub Indo)",
+    description:
+      "Sumber anime Sub Indo terpopuler dengan pilihan resolusi 360p, 480p, 720p, hingga 1080p (Desustream, Filedon, Mega, dll) dan jadwal rilis.",
+    base_url: "https://otakudesu.show",
+    enabled: 1,
+    language: "id",
+    priority: 1,
+  },
+  {
     id: "anoboy",
     name: "Anoboy (Sub Indo)",
     description:
@@ -81,7 +91,7 @@ const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
     base_url: "https://anoboy.be",
     enabled: 1,
     language: "id",
-    priority: 1,
+    priority: 2,
   },
   {
     id: "samehadaku",
@@ -91,7 +101,7 @@ const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
     base_url: "https://samehadaku.li",
     enabled: 1,
     language: "id",
-    priority: 2,
+    priority: 3,
   },
 ];
 
@@ -266,6 +276,10 @@ function initSchema(db: DatabaseSync) {
       now
     );
   }
+
+  // Ensure Otakudesu is priority #1 on existing databases
+  db.prepare(`UPDATE anime_source_configs SET priority = 2 WHERE id = 'anoboy' AND priority = 1`).run();
+  db.prepare(`UPDATE anime_source_configs SET priority = 3 WHERE id = 'samehadaku' AND priority = 2`).run();
 }
 
 export function getDb(): DatabaseSync {

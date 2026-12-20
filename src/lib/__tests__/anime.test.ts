@@ -17,6 +17,11 @@ import {
   dedupeMirrors,
 } from "@/lib/anime/mirror-utils";
 import {
+  parseOtakudesuListHtml,
+  parseOtakudesuDetailHtml,
+  extractOtakudesuMirrorRefs,
+} from "@/lib/anime/providers/otakudesu";
+import {
   parseAnoboyListHtml,
   parseAnoboyScheduleHtml,
   parseAnoboyEpisodeStreamsHtml,
@@ -64,7 +69,7 @@ describe("SQLite Anime Repositories", () => {
 
   it("seeds anime sources and manages watchlist + watch history", () => {
     const sources = listAnimeSourceConfigs();
-    expect(sources.map((s) => s.id)).toEqual(["anoboy", "samehadaku"]);
+    expect(sources.map((s) => s.id)).toEqual(["otakudesu", "anoboy", "samehadaku"]);
 
     const updated = updateAnimeSourceConfig("anoboy", {
       baseUrl: "https://anoboy.newdomain/",
@@ -108,6 +113,47 @@ describe("SQLite Anime Repositories", () => {
 });
 
 describe("Anime HTML Parsers (Anoboy & Samehadaku)", () => {
+  it("parses Otakudesu list, detail, and quality mirror refs (360p-1080p)", () => {
+    const listHtml = `
+      <div class="venz"><ul><li>
+        <div class="epz">Episode 12</div>
+        <a href="https://otakudesu.show/anime/black-clover-sub-indo/">
+          <img src="https://otakudesu.show/bc.jpg" />
+          <h2 class="jdlflm">Black Clover</h2>
+        </a>
+      </li></ul></div>
+    `;
+    const list = parseOtakudesuListHtml(listHtml, "https://otakudesu.show");
+    expect(list).toHaveLength(1);
+    expect(list[0].title).toBe("Black Clover");
+    expect(list[0].latestEpisode).toBe("Episode 12");
+
+    const detailHtml = `
+      <div class="jdlrx"><h1>Black Clover Subtitle Indonesia</h1></div>
+      <div class="fotoanime"><img src="https://otakudesu.show/bc.jpg" /></div>
+      <div class="episodelist"><ul>
+        <li><a href="https://otakudesu.show/episode/bc-episode-12-sub-indo/">Black Clover Episode 12 Subtitle Indonesia</a><span class="zeebr">20 Desember 2026</span></li>
+      </ul></div>
+    `;
+    const detail = parseOtakudesuDetailHtml(
+      detailHtml,
+      "https://otakudesu.show",
+      "https://otakudesu.show/anime/black-clover-sub-indo/"
+    );
+    expect(detail?.episodes).toHaveLength(1);
+
+    const epHtml = `
+      <h1 class="posttl">Black Clover Episode 12 Subtitle Indonesia</h1>
+      <div class="mirrorstream">
+        <ul class="m1080p"><li><a data-content="eyJpZCI6MSwiaSI6MCwicSI6IjEwODBwIn0=">odstream</a></li></ul>
+        <ul class="m720p"><li><a data-content="eyJpZCI6MSwiaSI6MCwicSI6IjcyMHAifQ==">filedon</a></li></ul>
+        <ul class="m480p"><li><a data-content="eyJpZCI6MSwiaSI6MCwicSI6IjQ4MHAifQ==">odcdn</a></li></ul>
+      </div>
+    `;
+    const refs = extractOtakudesuMirrorRefs(epHtml);
+    expect(refs.mirrorRefs.map((r) => r.quality)).toEqual(["1080p", "720p", "480p"]);
+  });
+
   it("parses Anoboy list, schedule, and Base64 Blogger mirrors", () => {
     const listHtml = `
       <a class="abch-card abch-episode" href="https://anoboy.be/one-piece-episode-1120-subtitle-indonesia/" title="One Piece Episode 1120">

@@ -3,6 +3,7 @@ import {
   listAnimeSourceConfigs,
   type AnimeSourceConfig,
 } from "@/lib/db/anime-repositories";
+import { otakudesuProvider } from "./providers/otakudesu";
 import { anoboyProvider } from "./providers/anoboy";
 import { samehadakuProvider } from "./providers/samehadaku";
 import type {
@@ -17,6 +18,7 @@ import type { HealthCheckResult } from "@/lib/sources/types";
 import type { SourceStatusSummary } from "@/lib/sources/registry";
 
 const ANIME_PROVIDER_MAP: Record<string, AnimeSourceProvider> = {
+  otakudesu: otakudesuProvider,
   anoboy: anoboyProvider,
   samehadaku: samehadakuProvider,
 };
