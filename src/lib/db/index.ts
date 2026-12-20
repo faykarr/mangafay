@@ -1,0 +1,203 @@
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+
+export interface SourceConfigRow {
+  id: string;
+  name: string;
+  description: string;
+  base_url: string;
+  enabled: number;
+  categories_json: string;
+  language: string;
+  priority: number;
+  updated_at: string;
+}
+
+const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
+  {
+    id: "komikindo",
+    name: "KomikIndo (Sub Indo)",
+    description:
+      "Katalog populer Manga, Manhwa, dan Manhua terjemahan Indonesia yang cepat dan bebas iklan.",
+    base_url: "https://komikindo.sh",
+    enabled: 1,
+    categories_json: JSON.stringify(["manga", "manhwa", "manhua"]),
+    language: "id",
+    priority: 1,
+  },
+  {
+    id: "komiku",
+    name: "Komiku (Sub Indo)",
+    description:
+      "Katalog lengkap Manga, Manhwa, dan Manhua terjemahan Indonesia (API & scraper bersih tanpa iklan).",
+    base_url: "https://komiku.org",
+    enabled: 1,
+    categories_json: JSON.stringify(["manga", "manhwa", "manhua"]),
+    language: "id",
+    priority: 2,
+  },
+  {
+    id: "marvel-comics",
+    name: "Komik Marvel & Barat",
+    description:
+      "Sumber komik Marvel (Spider-Man, Avengers, X-Men, Deadpool, Iron Man, dll). Base URL dapat diubah kapan saja di Settings.",
+    base_url: "https://xoxocomic.com",
+    enabled: 1,
+    categories_json: JSON.stringify(["marvel", "western"]),
+    language: "en",
+    priority: 3,
+  },
+  {
+    id: "mangadex",
+    name: "MangaDex (Sub Indo — Opsional/VPN)",
+    description:
+      "API resmi MangaDex Sub Indo. Nonaktif secara default karena sering diblokir ISP lokal; aktifkan jika kamu memakai DNS/VPN.",
+    base_url: "https://api.mangadex.org",
+    enabled: 0,
+    categories_json: JSON.stringify(["manga", "manhwa", "manhua", "marvel"]),
+    language: "id",
+    priority: 4,
+  },
+];
+
+let dbInstance: DatabaseSync | null = null;
+let currentDbPath: string | null = null;
+
+function initSchema(db: DatabaseSync) {
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      preferred_theme TEXT NOT NULL DEFAULT 'dark',
+      reader_settings_json TEXT NOT NULL DEFAULT '{"mode":"long-strip","fit":"width","mangaDirection":"rtl","marvelDirection":"ltr"}',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS source_configs (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      base_url TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      categories_json TEXT NOT NULL DEFAULT '[]',
+      language TEXT NOT NULL DEFAULT 'id',
+      priority INTEGER NOT NULL DEFAULT 10,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      comic_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      cover_url TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'manga',
+      status TEXT NOT NULL DEFAULT 'reading',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(user_id, source_id, comic_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS reading_history (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      comic_id TEXT NOT NULL,
+      comic_title TEXT NOT NULL,
+      cover_url TEXT NOT NULL DEFAULT '',
+      chapter_id TEXT NOT NULL,
+      chapter_title TEXT NOT NULL,
+      chapter_number TEXT NOT NULL DEFAULT '',
+      page_index INTEGER NOT NULL DEFAULT 0,
+      total_pages INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      UNIQUE(user_id, source_id, comic_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
+    CREATE INDEX IF NOT EXISTS idx_bookmarks_user ON bookmarks(user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_history_user ON reading_history(user_id, updated_at DESC);
+  `);
+
+  const now = new Date().toISOString();
+  const insertStmt = db.prepare(`
+    INSERT OR IGNORE INTO source_configs
+      (id, name, description, base_url, enabled, categories_json, language, priority, updated_at)
+    VALUES
+      (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  for (const src of DEFAULT_SOURCES) {
+    insertStmt.run(
+      src.id,
+      src.name,
+      src.description,
+      src.base_url,
+      src.enabled,
+      src.categories_json,
+      src.language,
+      src.priority,
+      now
+    );
+  }
+
+  // Auto-migrate broken legacy readallcomics URL to working xoxocomic URL
+  db.prepare(
+    `UPDATE source_configs SET base_url = 'https://xoxocomic.com', updated_at = ?
+     WHERE id = 'marvel-comics' AND base_url = 'https://readallcomics.com'`
+  ).run(now);
+
+  // Disable MangaDex by default if it was still using the initial broken ISP state
+  db.prepare(
+    `UPDATE source_configs SET enabled = 0, priority = 4, name = 'MangaDex (Sub Indo — Opsional/VPN)'
+     WHERE id = 'mangadex' AND priority = 1`
+  ).run();
+}
+
+export function getDb(): DatabaseSync {
+  const targetPath =
+    process.env.MANGAFAY_DB_PATH ||
+    path.join(process.cwd(), "data", "mangafay.db");
+
+  if (dbInstance && currentDbPath === targetPath) {
+    return dbInstance;
+  }
+
+  if (targetPath !== ":memory:") {
+    const dir = path.dirname(targetPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+  }
+
+  dbInstance = new DatabaseSync(targetPath);
+  currentDbPath = targetPath;
+  initSchema(dbInstance);
+  return dbInstance;
+}
+
+export function resetDbForTests() {
+  if (dbInstance) {
+    dbInstance.close();
+    dbInstance = null;
+    currentDbPath = null;
+  }
+}

@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: dark --default, night --prefersdark, dracula, synthwave, dim, coffee, light, cupcake, nord, emerald;
+}
