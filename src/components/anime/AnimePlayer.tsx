@@ -1,0 +1,391 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Lightbulb,
+  LightbulbOff,
+  Play,
+  RefreshCw,
+  Server,
+  ShieldCheck,
+} from "lucide-react";
+import { useApp } from "@/components/providers/AppProvider";
+import type { AnimeDetail, EpisodeStreamData } from "@/lib/anime/types";
+import type { AnimeWatchHistoryRecord } from "@/lib/db/anime-repositories";
+
+interface AnimePlayerProps {
+  sourceId: string;
+  animeId: string;
+  episodeId: string;
+}
+
+export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) {
+  const router = useRouter();
+  const { user } = useApp();
+
+  const decodedAnimeId = decodeURIComponent(animeId);
+  const decodedEpisodeId = decodeURIComponent(episodeId);
+
+  const [stream, setStream] = useState<EpisodeStreamData | null>(null);
+  const [anime, setAnime] = useState<AnimeDetail | null>(null);
+  const [selectedMirrorIdx, setSelectedMirrorIdx] = useState(0);
+  const [playerKey, setPlayerKey] = useState(0);
+  const [cinemaMode, setCinemaMode] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setSelectedMirrorIdx(0);
+
+    Promise.all([
+      fetch(
+        `/api/anime/${encodeURIComponent(sourceId)}/episode/${encodeURIComponent(
+          decodedEpisodeId
+        )}`
+      ).then(async (r) => {
+        if (!r.ok) {
+          const d = (await r.json().catch(() => ({}))) as { error?: string };
+          throw new Error(d.error || "Gagal memuat video episode");
+        }
+        return r.json() as Promise<{ episode: EpisodeStreamData }>;
+      }),
+      fetch(
+        `/api/anime/${encodeURIComponent(sourceId)}/${encodeURIComponent(
+          decodedAnimeId
+        )}`
+      )
+        .then((r) => (r.ok ? (r.json() as Promise<{ anime: AnimeDetail }>) : null))
+        .catch(() => null),
+    ])
+      .then(([epData, animeData]) => {
+        if (cancelled) return;
+        setStream(epData.episode);
+        if (animeData?.anime) {
+          setAnime(animeData.anime);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Gagal memuat video");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceId, decodedAnimeId, decodedEpisodeId]);
+
+  // Save watch history
+  useEffect(() => {
+    if (!stream) return;
+    const effectiveAnimeId = anime?.id || stream.animeId || decodedAnimeId;
+    const payload = {
+      sourceId,
+      animeId: effectiveAnimeId,
+      animeTitle: anime?.title || stream.title,
+      coverUrl: anime?.coverUrl || "",
+      episodeId: decodedEpisodeId,
+      episodeTitle: stream.title,
+      episodeNumber:
+        stream.title.match(/(?:episode|ep\.?)\s*(\d+(?:\.\d+)?)/i)?.[1] || "",
+    };
+
+    if (user) {
+      fetch("/api/anime/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    } else {
+      try {
+        const raw = window.localStorage.getItem("mangafay_guest_anime_history");
+        const existing: AnimeWatchHistoryRecord[] = raw ? JSON.parse(raw) : [];
+        const filtered = existing.filter(
+          (i) => !(i.sourceId === sourceId && i.animeId === effectiveAnimeId)
+        );
+        const next: AnimeWatchHistoryRecord[] = [
+          {
+            id: `${sourceId}-${effectiveAnimeId}`,
+            userId: "guest",
+            ...payload,
+            updatedAt: new Date().toISOString(),
+          },
+          ...filtered,
+        ].slice(0, 30);
+        window.localStorage.setItem(
+          "mangafay_guest_anime_history",
+          JSON.stringify(next)
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [stream, anime, decodedAnimeId, decodedEpisodeId, sourceId, user]);
+
+  const { prevEpId, nextEpId } = useMemo(() => {
+    if (anime && anime.episodes.length > 0) {
+      const idx = anime.episodes.findIndex((e) => e.id === decodedEpisodeId);
+      if (idx !== -1) {
+        return {
+          nextEpId: idx > 0 ? anime.episodes[idx - 1].id : stream?.nextEpisodeId,
+          prevEpId:
+            idx < anime.episodes.length - 1
+              ? anime.episodes[idx + 1].id
+              : stream?.prevEpisodeId,
+        };
+      }
+    }
+    return {
+      prevEpId: stream?.prevEpisodeId,
+      nextEpId: stream?.nextEpisodeId,
+    };
+  }, [anime, decodedEpisodeId, stream]);
+
+  const goToEpisode = (targetEpId: string) => {
+    const targetAnimeId = anime?.id || stream?.animeId || decodedAnimeId;
+    router.push(
+      `/watch/${encodeURIComponent(sourceId)}/${encodeURIComponent(
+        targetAnimeId
+      )}/${encodeURIComponent(targetEpId)}`
+    );
+  };
+
+  const activeMirror = stream?.mirrors[selectedMirrorIdx] || null;
+  const detailHref = `/anime/${encodeURIComponent(sourceId)}/${encodeURIComponent(
+    anime?.id || stream?.animeId || decodedAnimeId
+  )}`;
+
+  if (loading) {
+    return (
+      <div className="py-20 flex flex-col items-center justify-center gap-3">
+        <span className="loading loading-spinner loading-lg text-primary" />
+        <p className="text-sm text-base-content/70">
+          Menyiapkan stream video bebas pop-up...
+        </p>
+      </div>
+    );
+  }
+
+  if (error || !stream || !activeMirror) {
+    return (
+      <div className="space-y-4 max-w-xl mx-auto py-10">
+        <div role="alert" className="alert alert-error">
+          <span>{error || "Tidak ada mirror video yang tersedia untuk episode ini."}</span>
+        </div>
+        <div className="flex gap-2">
+          <Link href={detailHref} className="btn btn-primary btn-sm">
+            Kembali ke Detail Anime
+          </Link>
+          <Link href="/anime" className="btn btn-ghost btn-sm">
+            Jelajah Anime
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 relative">
+      {/* Cinema Mode Backdrop */}
+      {cinemaMode && (
+        <div
+          onClick={() => setCinemaMode(false)}
+          className="fixed inset-0 bg-black/90 z-40 transition-opacity"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Top Breadcrumb Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Link href={detailHref} className="btn btn-ghost btn-sm gap-1">
+            <ArrowLeft className="h-4 w-4" />
+            Detail
+          </Link>
+          <div className="min-w-0">
+            <h1 className="font-bold text-base sm:text-lg truncate">
+              {stream.title}
+            </h1>
+            {anime && (
+              <p className="text-xs text-base-content/60 truncate">
+                {anime.title} • {anime.sourceName}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="badge badge-success badge-sm gap-1 hidden sm:inline-flex">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Anti Pop-up Aktif
+          </span>
+          <button
+            type="button"
+            onClick={() => setCinemaMode((c) => !c)}
+            className={`btn btn-sm gap-1.5 relative z-50 ${
+              cinemaMode ? "btn-warning" : "btn-ghost border border-base-300"
+            }`}
+          >
+            {cinemaMode ? (
+              <>
+                <Lightbulb className="h-4 w-4" />
+                Nyalakan Lampu
+              </>
+            ) : (
+              <>
+                <LightbulbOff className="h-4 w-4" />
+                Mode Cinema
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Player + Episode Sidebar */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className={`space-y-4 ${cinemaMode ? "lg:col-span-12 relative z-50" : "lg:col-span-8"}`}>
+          {/* Video Container */}
+          <div className="relative w-full aspect-video bg-black rounded-box overflow-hidden border border-base-300 shadow-2xl">
+            {activeMirror.type === "direct" ? (
+              <video
+                key={`${activeMirror.url}-${playerKey}`}
+                src={activeMirror.url}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <iframe
+                key={`${activeMirror.url}-${playerKey}`}
+                src={activeMirror.url}
+                title={stream.title}
+                allowFullScreen
+                referrerPolicy="no-referrer"
+                sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
+                className="w-full h-full border-0"
+              />
+            )}
+          </div>
+
+          {/* Controls & Mirror Selector */}
+          <div className="card bg-base-200 border border-base-300">
+            <div className="card-body p-4 gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!prevEpId}
+                    onClick={() => prevEpId && goToEpisode(prevEpId)}
+                    className="btn btn-sm btn-outline gap-1"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Eps Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!nextEpId}
+                    onClick={() => nextEpId && goToEpisode(nextEpId)}
+                    className="btn btn-sm btn-primary gap-1"
+                  >
+                    Eps Berikutnya
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setPlayerKey((k) => k + 1)}
+                  className="btn btn-sm btn-ghost gap-1"
+                  title="Muat Ulang Player"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Muat Ulang
+                </button>
+              </div>
+
+              {/* Mirror Switcher */}
+              <div className="space-y-2 pt-1 border-t border-base-300">
+                <div className="flex items-center justify-between text-xs text-base-content/70">
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <Server className="h-3.5 w-3.5 text-primary" />
+                    Pilih Server / Mirror ({stream.mirrors.length}):
+                  </span>
+                  <span className="badge badge-xs badge-ghost">
+                    {activeMirror.type === "direct" ? "Direct HTML5" : "Sandboxed Embed"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {stream.mirrors.map((mirror, idx) => (
+                    <button
+                      key={mirror.id}
+                      type="button"
+                      onClick={() => setSelectedMirrorIdx(idx)}
+                      className={`btn btn-xs sm:btn-sm ${
+                        idx === selectedMirrorIdx
+                          ? "btn-primary"
+                          : "btn-ghost bg-base-300"
+                      }`}
+                    >
+                      {mirror.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Episode List Sidebar */}
+        {!cinemaMode && (
+          <aside className="lg:col-span-4">
+            <div className="card bg-base-200 border border-base-300">
+              <div className="card-body p-4 gap-3">
+                <h2 className="font-bold text-sm">
+                  Daftar Episode ({anime?.episodes.length || 0})
+                </h2>
+                {anime && anime.episodes.length > 0 ? (
+                  <div className="space-y-1.5 max-h-[520px] overflow-y-auto pr-1">
+                    {anime.episodes.map((ep) => {
+                      const active = ep.id === decodedEpisodeId;
+                      return (
+                        <button
+                          key={ep.id}
+                          type="button"
+                          onClick={() => goToEpisode(ep.id)}
+                          className={`w-full text-left flex items-center gap-2 p-2.5 rounded-box text-xs transition-colors border ${
+                            active
+                              ? "bg-primary text-primary-content border-primary font-semibold"
+                              : "bg-base-100 border-base-300 hover:border-primary/50"
+                          }`}
+                        >
+                          <Play className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{ep.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-base-content/60">
+                    Buka halaman detail anime untuk melihat semua episode.
+                  </p>
+                )}
+              </div>
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

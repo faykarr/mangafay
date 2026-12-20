@@ -61,6 +61,40 @@ const DEFAULT_SOURCES: Omit<SourceConfigRow, "updated_at">[] = [
   },
 ];
 
+export interface AnimeSourceConfigRow {
+  id: string;
+  name: string;
+  description: string;
+  base_url: string;
+  enabled: number;
+  language: string;
+  priority: number;
+  updated_at: string;
+}
+
+const DEFAULT_ANIME_SOURCES: Omit<AnimeSourceConfigRow, "updated_at">[] = [
+  {
+    id: "anoboy",
+    name: "Anoboy (Sub Indo)",
+    description:
+      "Streaming anime Sub Indo terbaru, ongoing, jadwal rilis mingguan, dan mirror cepat (Google Blogger CDN).",
+    base_url: "https://anoboy.be",
+    enabled: 1,
+    language: "id",
+    priority: 1,
+  },
+  {
+    id: "samehadaku",
+    name: "Samehadaku (Sub Indo)",
+    description:
+      "Katalog lengkap anime ongoing & tamat Sub Indo dengan pilihan multi-mirror video.",
+    base_url: "https://samehadaku.li",
+    enabled: 1,
+    language: "id",
+    priority: 2,
+  },
+];
+
 let dbInstance: DatabaseSync | null = null;
 let currentDbPath: string | null = null;
 
@@ -132,9 +166,51 @@ function initSchema(db: DatabaseSync) {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS anime_source_configs (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      base_url TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      language TEXT NOT NULL DEFAULT 'id',
+      priority INTEGER NOT NULL DEFAULT 10,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS anime_watchlist (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      anime_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      cover_url TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'watching',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(user_id, source_id, anime_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS anime_watch_history (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      source_id TEXT NOT NULL,
+      anime_id TEXT NOT NULL,
+      anime_title TEXT NOT NULL,
+      cover_url TEXT NOT NULL DEFAULT '',
+      episode_id TEXT NOT NULL,
+      episode_title TEXT NOT NULL,
+      episode_number TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      UNIQUE(user_id, source_id, anime_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
     CREATE INDEX IF NOT EXISTS idx_bookmarks_user ON bookmarks(user_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_history_user ON reading_history(user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_anime_watchlist_user ON anime_watchlist(user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_anime_history_user ON anime_watch_history(user_id, updated_at DESC);
   `);
 
   const now = new Date().toISOString();
@@ -170,6 +246,26 @@ function initSchema(db: DatabaseSync) {
     `UPDATE source_configs SET enabled = 0, priority = 4, name = 'MangaDex (Sub Indo — Opsional/VPN)'
      WHERE id = 'mangadex' AND priority = 1`
   ).run();
+
+  const insertAnimeSource = db.prepare(`
+    INSERT OR IGNORE INTO anime_source_configs
+      (id, name, description, base_url, enabled, language, priority, updated_at)
+    VALUES
+      (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  for (const src of DEFAULT_ANIME_SOURCES) {
+    insertAnimeSource.run(
+      src.id,
+      src.name,
+      src.description,
+      src.base_url,
+      src.enabled,
+      src.language,
+      src.priority,
+      now
+    );
+  }
 }
 
 export function getDb(): DatabaseSync {

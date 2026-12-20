@@ -13,6 +13,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Tv,
   User,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
@@ -37,7 +38,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const navItems = [
-    { href: "/", label: "Jelajah", icon: Compass },
+    { href: "/", label: "Komik", icon: Compass },
+    { href: "/anime", label: "Anime", icon: Tv },
     { href: "/search", label: "Cari", icon: Search },
     { href: "/library", label: "Library", icon: Library },
     { href: "/history", label: "Riwayat", icon: History },
