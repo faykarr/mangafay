@@ -8,8 +8,8 @@ import {
 import { buildProxyImageUrl } from "@/lib/sources/proxy-url";
 import {
   dedupeMirrors,
-  detectStreamType,
   extractUrlFromEmbedOrBase64,
+  resolveDirectStreamFromEmbed,
 } from "../mirror-utils";
 import type {
   AnimeDetail,
@@ -346,13 +346,17 @@ async function resolveOtakudesuMirrors(
 
       const url = extractUrlFromEmbedOrBase64(json.data);
       if (!url) return null;
+      const resolved = await resolveDirectStreamFromEmbed(url);
 
       return {
         id: `otaku-${ref.quality}-${idx}`,
-        label: `${ref.serverName} (${ref.quality})`,
+        label:
+          resolved.type === "direct"
+            ? `⚡ ${ref.serverName} (${ref.quality})`
+            : `${ref.serverName} (${ref.quality})`,
         quality: ref.quality,
-        url,
-        type: detectStreamType(url),
+        url: resolved.url,
+        type: resolved.type,
       };
     })
   );
@@ -421,12 +425,22 @@ export const otakudesuProvider: AnimeSourceProvider = {
 
     const mirrors: VideoMirror[] = [...resolvedMirrors];
     if (parsed.defaultIframeUrl) {
+      const resolvedDefault = await resolveDirectStreamFromEmbed(
+        parsed.defaultIframeUrl
+      );
       mirrors.push({
         id: "otaku-default",
-        label: "Desustream Default (480p)",
-        quality: "480p",
-        url: parsed.defaultIframeUrl,
-        type: detectStreamType(parsed.defaultIframeUrl),
+        label:
+          resolvedDefault.type === "direct"
+            ? "⚡ MangaFay Direct (HD)"
+            : "Desustream Default (480p)",
+        quality: resolvedDefault.url.includes("720p")
+          ? "720p"
+          : resolvedDefault.url.includes("1080p")
+          ? "1080p"
+          : "480p",
+        url: resolvedDefault.url,
+        type: resolvedDefault.type,
       });
     }
 

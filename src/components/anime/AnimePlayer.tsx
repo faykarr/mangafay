@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Lightbulb,
   LightbulbOff,
   Play,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { CustomVideoPlayer } from "./CustomVideoPlayer";
 import type { AnimeDetail, EpisodeStreamData } from "@/lib/anime/types";
 import type { AnimeWatchHistoryRecord } from "@/lib/db/anime-repositories";
 
@@ -36,6 +38,7 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
   const [selectedQuality, setSelectedQuality] = useState<string>("all");
   const [selectedMirrorId, setSelectedMirrorId] = useState<string>("");
   const [playerKey, setPlayerKey] = useState(0);
+  const [useSandbox, setUseSandbox] = useState(false);
   const [cinemaMode, setCinemaMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -305,22 +308,27 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
           {/* Video Container */}
           <div className="relative w-full aspect-video bg-black rounded-box overflow-hidden border border-base-300 shadow-2xl">
             {activeMirror.type === "direct" ? (
-              <video
+              <CustomVideoPlayer
                 key={`${activeMirror.url}-${playerKey}`}
                 src={activeMirror.url}
-                controls
-                autoPlay
-                playsInline
-                className="w-full h-full object-contain"
+                title={stream.title}
+                onEnded={() => {
+                  if (nextEpId) goToEpisode(nextEpId);
+                }}
               />
             ) : (
               <iframe
-                key={`${activeMirror.url}-${playerKey}`}
+                key={`${activeMirror.url}-${playerKey}-${useSandbox}`}
                 src={activeMirror.url}
                 title={stream.title}
                 allowFullScreen
                 referrerPolicy="no-referrer"
-                sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
+                {...(useSandbox
+                  ? {
+                      sandbox:
+                        "allow-scripts allow-same-origin allow-presentation allow-forms",
+                    }
+                  : {})}
                 className="w-full h-full border-0"
               />
             )}
@@ -351,15 +359,40 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setPlayerKey((k) => k + 1)}
-                  className="btn btn-sm btn-ghost gap-1"
-                  title="Muat Ulang Player"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Muat Ulang
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeMirror.type === "embed" && (
+                    <>
+                      <label className="label cursor-pointer gap-1.5 py-0">
+                        <input
+                          type="checkbox"
+                          className="toggle toggle-xs toggle-success"
+                          checked={useSandbox}
+                          onChange={(e) => setUseSandbox(e.target.checked)}
+                        />
+                        <span className="text-xs">Sandbox</span>
+                      </label>
+                      <a
+                        href={activeMirror.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-xs sm:btn-sm btn-ghost gap-1"
+                        title="Buka di Tab Baru jika embed diblokir"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Tab Baru</span>
+                      </a>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPlayerKey((k) => k + 1)}
+                    className="btn btn-xs sm:btn-sm btn-ghost gap-1"
+                    title="Muat Ulang Player"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Muat Ulang
+                  </button>
+                </div>
               </div>
 
               {/* Quality & Mirror Switcher */}
@@ -400,10 +433,12 @@ export function AnimePlayer({ sourceId, animeId, episodeId }: AnimePlayerProps) 
                       <Server className="h-3.5 w-3.5 text-primary" />
                       Pilih Server / Mirror ({filteredMirrors.length}):
                     </span>
-                    <span className="badge badge-xs badge-ghost">
+                    <span className="badge badge-xs badge-primary">
                       {activeMirror.type === "direct"
-                        ? "Direct HTML5"
-                        : "Sandboxed Embed"}
+                        ? "⚡ MangaFay Custom Player"
+                        : useSandbox
+                        ? "Sandboxed Embed"
+                        : "Direct Embed"}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">

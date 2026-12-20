@@ -1,6 +1,9 @@
 import { fetchWithTimeout } from "@/lib/sources/http";
 import { buildProxyImageUrl } from "@/lib/sources/proxy-url";
-import { dedupeMirrors, detectStreamType } from "../mirror-utils";
+import {
+  dedupeMirrors,
+  resolveDirectStreamFromEmbed,
+} from "../mirror-utils";
 import type {
   AnimeDetail,
   AnimeEpisode,
@@ -245,12 +248,16 @@ export const sankanimeAnimeProvider: AnimeSourceProvider = {
         const srvJson = (await srvRes.json()) as { data?: { url?: string } };
         const url = (srvJson.data?.url || "").trim();
         if (!url || !url.startsWith("http")) return null;
+        const resolved = await resolveDirectStreamFromEmbed(url);
         return {
           id: `sanka-${ref.quality}-${idx}`,
-          label: `${ref.serverName} (${ref.quality})`,
+          label:
+            resolved.type === "direct"
+              ? `⚡ ${ref.serverName} (${ref.quality})`
+              : `${ref.serverName} (${ref.quality})`,
           quality: ref.quality || undefined,
-          url,
-          type: detectStreamType(url),
+          url: resolved.url,
+          type: resolved.type,
         };
       })
     );
@@ -260,12 +267,22 @@ export const sankanimeAnimeProvider: AnimeSourceProvider = {
       .filter((m): m is VideoMirror => m !== null);
 
     if (d.defaultStreamingUrl && d.defaultStreamingUrl.startsWith("http")) {
+      const resolvedDefault = await resolveDirectStreamFromEmbed(
+        d.defaultStreamingUrl
+      );
       mirrors.push({
         id: "sanka-default",
-        label: "Default Stream (480p)",
-        quality: "480p",
-        url: d.defaultStreamingUrl,
-        type: detectStreamType(d.defaultStreamingUrl),
+        label:
+          resolvedDefault.type === "direct"
+            ? "⚡ MangaFay Direct (HD)"
+            : "Default Stream (480p)",
+        quality: resolvedDefault.url.includes("720p")
+          ? "720p"
+          : resolvedDefault.url.includes("1080p")
+          ? "1080p"
+          : "480p",
+        url: resolvedDefault.url,
+        type: resolvedDefault.type,
       });
     }
 

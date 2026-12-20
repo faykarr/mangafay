@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "@/lib/sources/http";
 import type { VideoMirror } from "./types";
 
 function cleanStreamUrl(raw: string): string {
@@ -69,16 +70,65 @@ export function dedupeMirrors(mirrors: VideoMirror[]): VideoMirror[] {
     result.push(m);
   }
 
-  // Prioritize direct streams and Google Blogger CDN (zero ads)
+  // Prioritize direct streams (Custom MangaFay Player) and Google Blogger CDN
   result.sort((a, b) => {
     const score = (m: VideoMirror) => {
       if (m.type === "direct") return 0;
       if (m.url.includes("blogger.com")) return 1;
-      if (m.url.includes("pixeldrain") || m.url.includes("krakenfiles")) return 2;
+      if (m.url.includes("filedon.co")) return 2;
+      if (m.url.includes("desustream")) return 9; // desustream iframe blocks cross-origin frame-ancestors
       return 3;
     };
     return score(a) - score(b);
   });
 
   return result;
+}
+
+/**
+ * Attempts to extract a direct .mp4/.m3u8 media URL from embed hosts (such as desustream.net / odcdn / odstream)
+ * so the video can be played inside MangaFay's Custom HTML5 Video Player without iframe CSP blocking or ads.
+ */
+export async function resolveDirectStreamFromEmbed(
+  embedUrl: string
+): Promise<{ url: string; type: "direct" | "embed" }> {
+  if (detectStreamType(embedUrl) === "direct") {
+    return { url: embedUrl, type: "direct" };
+  }
+
+  const lower = embedUrl.toLowerCase();
+  const shouldExtract =
+    lower.includes("desustream") ||
+    lower.includes("odcdn") ||
+    lower.includes("odstream") ||
+    lower.includes("ondesu");
+
+  if (!shouldExtract) {
+    return { url: embedUrl, type: "embed" };
+  }
+
+  try {
+    const res = await fetchWithTimeout(embedUrl, { timeoutMs: 6000 });
+    if (!res.ok) return { url: embedUrl, type: "embed" };
+    const html = await res.text();
+    const matches = [
+      ...html.matchAll(
+        /https?:\/\/[^\s"'<>\\]+(?:\.mp4|\.m3u8|googlevideo\.com\/videoplayback)[^\s"'<>\\]*/gi
+      ),
+    ];
+
+    for (const m of matches) {
+      const candidate = m[0]
+        .replace(/\\u0026/g, "&")
+        .replace(/\\\//g, "/")
+        .replace(/&amp;/g, "&");
+      if (candidate.startsWith("http")) {
+        return { url: candidate, type: "direct" };
+      }
+    }
+  } catch {
+    // fallback to embed
+  }
+
+  return { url: embedUrl, type: "embed" };
 }
